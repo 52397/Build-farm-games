@@ -1,7 +1,62 @@
-# Build Farm Games
+# Ferme 3D — De la grange à l’avion
 
-Prototype de jeu 3D de gestion et de fabrication de tracteurs agricoles.
+Prototype de jeu 3D web dans lequel on commence dans un garage, on commande les pièces d’un tracteur agricole une par une, on les pose une par une, puis on vend la machine pour agrandir son entreprise.
 
-## Statut
+## Fonctionnalités du prototype
 
-Dépôt initialisé. Le prototype web 3D sera ajouté sur une branche dédiée puis livré par pull request.
+- Monde 3D avec garage, stations, entrepôt et tracteur en construction.
+- Vues à la première et à la troisième personne.
+- Commandes tactiles, joystick et clavier ZQSD/WASD.
+- Interface adaptable au portrait et au paysage.
+- Huit pièces à commander et poser individuellement.
+- Vente possible après au moins six pièces posées sur huit.
+- Argent, ventes, entrepôts de plus en plus grands et capacité de stock.
+- Automatisation partielle qui commande et pose les pièces une par une.
+- Filières à débloquer : outils agricoles, tracteurs routiers et avions.
+- Productions temporisées avec gains.
+- Sauvegarde locale dans le navigateur.
+- Installation possible sur Android via Chrome lorsque le jeu est hébergé en HTTPS.
+
+## Lancer en local
+
+Aucun build n’est nécessaire. Depuis la racine du dépôt :
+
+```bash
+python3 -m http.server 8000
+```
+
+Ouvre ensuite `http://localhost:8000` dans un navigateur.
+
+Tu peux aussi ouvrir `index.html` directement, mais le service worker et l’installation PWA nécessitent un serveur HTTP/HTTPS.
+
+## Contrôles
+
+- Déplacement : joystick tactile ou ZQSD/WASD/flèches.
+- Regarder autour de soi : glisser sur la scène 3D.
+- Changer de caméra : bouton 🎥 ou touche C.
+- Interaction près d’une station : touche E, ou utilisation des boutons du bas.
+- Fermer un panneau : bouton ✕ ou touche Échap.
+
+## Tests
+
+```bash
+npm test
+npm run check
+```
+
+Les tests couvrent la commande et la pose des pièces, le minimum de vente, les agrandissements, l’automatisation, le déblocage des filières et les productions.
+
+## Installer sur un Samsung
+
+Le prototype est une application web installable, pas un APK natif. Pour l’installer sur le téléphone :
+
+1. Héberge ce dossier sur un service statique en HTTPS, par exemple GitHub Pages.
+2. Ouvre l’adresse du jeu dans Chrome sur le Samsung.
+3. Dans le menu ⋮ de Chrome, choisis **Installer l’application** ou **Ajouter à l’écran d’accueil**.
+
+## Technique
+
+- HTML, CSS et JavaScript sans framework de build.
+- Three.js r128 inclus localement dans `vendor/`, licence MIT dans `vendor/THREE-LICENSE.txt`.
+- Règles de jeu isolées dans `logic.js` pour permettre les tests Node.
+- PWA avec `manifest.webmanifest` et `sw.js`.

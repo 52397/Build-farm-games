@@ -1,0 +1,277 @@
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) {
+    module.exports = factory();
+  } else {
+    root.FarmLogic = factory();
+  }
+})(typeof self !== 'undefined' ? self : this, function () {
+  const PARTS = [
+    { id: 'chassis', name: 'Châssis', cost: 150, emoji: '🧱' },
+    { id: 'engine', name: 'Moteur', cost: 250, emoji: '⚙️' },
+    { id: 'wheelsFront', name: 'Roues avant', cost: 80, emoji: '🛞' },
+    { id: 'wheelsRear', name: 'Roues arrière', cost: 100, emoji: '🛞' },
+    { id: 'seat', name: 'Siège', cost: 70, emoji: '💺' },
+    { id: 'steering', name: 'Volant', cost: 50, emoji: '🎡' },
+    { id: 'transmission', name: 'Transmission', cost: 180, emoji: '🔩' },
+    { id: 'body', name: 'Carrosserie', cost: 120, emoji: '🚜' }
+  ];
+
+  const PRODUCT_LINES = [
+    {
+      id: 'tools',
+      name: 'Outils agricoles',
+      emoji: '🧰',
+      description: 'Fabrique et vends des outils pour la ferme.',
+      unlockCost: 2000,
+      productionCost: 300,
+      productionReward: 650,
+      productionDuration: 8000,
+      requiresSales: 1
+    },
+    {
+      id: 'road',
+      name: 'Tracteur routier',
+      emoji: '🚛',
+      description: 'Ouvre une nouvelle filière de tracteurs routiers.',
+      unlockCost: 5000,
+      productionCost: 1200,
+      productionReward: 2200,
+      productionDuration: 12000,
+      requiresSales: 2,
+      requiresLine: 'tools'
+    },
+    {
+      id: 'plane',
+      name: 'Avion',
+      emoji: '✈️',
+      description: 'Le rêve final : fabrique des avions quand ton empire est prêt.',
+      unlockCost: 15000,
+      productionCost: 5000,
+      productionReward: 9000,
+      productionDuration: 20000,
+      requiresSales: 4,
+      requiresLine: 'road',
+      requiresWarehouse: 3
+    }
+  ];
+
+  const MIN_PARTS_TO_SELL = 6;
+  const AUTOMATION_COST = 2500;
+
+  function createInitialState() {
+    return {
+      money: 1500,
+      warehouseLevel: 1,
+      inventory: {},
+      placed: [],
+      sales: 0,
+      automationOwned: false,
+      automationEnabled: false,
+      unlockedLines: [],
+      productions: {},
+      totalEarned: 0
+    };
+  }
+
+  function getPart(id) {
+    return PARTS.find(function (part) { return part.id === id; });
+  }
+
+  function getLine(id) {
+    return PRODUCT_LINES.find(function (line) { return line.id === id; });
+  }
+
+  function inventoryCount(state) {
+    return Object.keys(state.inventory).reduce(function (total, id) {
+      return total + state.inventory[id];
+    }, 0);
+  }
+
+  function warehouseCapacity(state) {
+    return 8 * Math.pow(2, state.warehouseLevel - 1);
+  }
+
+  function warehouseUpgradeCost(state) {
+    if (state.warehouseLevel === 1) return 1500;
+    if (state.warehouseLevel === 2) return 4000;
+    return null;
+  }
+
+  function warehouseUpgradeRequirement(state) {
+    if (state.warehouseLevel === 1) return { sales: 1, label: '1 tracteur vendu' };
+    if (state.warehouseLevel === 2) return { sales: 3, label: '3 tracteurs vendus' };
+    return null;
+  }
+
+  function sellReward(state) {
+    return 400 + state.placed.length * 250;
+  }
+
+  function canSell(state) {
+    return state.placed.length >= MIN_PARTS_TO_SELL;
+  }
+
+  function orderPart(state, id) {
+    const part = getPart(id);
+    if (!part) return { ok: false, message: 'Pièce inconnue.' };
+    if (state.placed.includes(id)) return { ok: false, message: part.name + ' est déjà posée.' };
+    if ((state.inventory[id] || 0) > 0) return { ok: false, message: part.name + ' est déjà en stock.' };
+    if (inventoryCount(state) >= warehouseCapacity(state)) {
+      return { ok: false, message: 'Entrepôt plein. Agrandis-le ou pose des pièces.' };
+    }
+    if (state.money < part.cost) return { ok: false, message: 'Argent insuffisant pour ' + part.name + '.' };
+    state.money -= part.cost;
+    state.inventory[id] = 1;
+    return { ok: true, message: 'Pièce ' + part.name + ' commandée une par une.' };
+  }
+
+  function placePart(state, id) {
+    const part = getPart(id);
+    if (!part) return { ok: false, message: 'Pièce inconnue.' };
+    if (!state.inventory[id]) return { ok: false, message: 'Commande d’abord ' + part.name + '.' };
+    if (state.placed.includes(id)) return { ok: false, message: part.name + ' est déjà posée.' };
+    state.inventory[id] -= 1;
+    if (state.inventory[id] === 0) delete state.inventory[id];
+    state.placed.push(id);
+    return { ok: true, message: 'Pièce ' + part.name + ' posée une par une.' };
+  }
+
+  function sellTractor(state) {
+    if (!canSell(state)) {
+      return {
+        ok: false,
+        message: 'Pose au moins ' + MIN_PARTS_TO_SELL + ' pièces sur ' + PARTS.length + ' avant de vendre.'
+      };
+    }
+    const reward = sellReward(state);
+    state.money += reward;
+    state.totalEarned += reward;
+    state.sales += 1;
+    state.placed = [];
+    return { ok: true, message: 'Tracteur vendu ! +' + reward + ' €', reward: reward };
+  }
+
+  function upgradeWarehouse(state) {
+    const cost = warehouseUpgradeCost(state);
+    if (cost === null) return { ok: false, message: 'Entrepôt déjà au niveau maximal.' };
+    const requirement = warehouseUpgradeRequirement(state);
+    if (state.sales < requirement.sales) {
+      return { ok: false, message: 'Il faut ' + requirement.label + ' pour agrandir.' };
+    }
+    if (state.money < cost) return { ok: false, message: 'Argent insuffisant pour agrandir.' };
+    state.money -= cost;
+    state.warehouseLevel += 1;
+    return { ok: true, message: 'Entrepôt agrandi au niveau ' + state.warehouseLevel + '.' };
+  }
+
+  function buyAutomation(state) {
+    if (state.automationOwned) return { ok: false, message: 'Automatisation déjà possédée.' };
+    if (state.warehouseLevel < 2) return { ok: false, message: 'Il faut un entrepôt de niveau 2.' };
+    if (state.money < AUTOMATION_COST) return { ok: false, message: 'Argent insuffisant pour l’automatisation.' };
+    state.money -= AUTOMATION_COST;
+    state.automationOwned = true;
+    state.automationEnabled = true;
+    return { ok: true, message: 'Automatisation partielle achetée et activée.' };
+  }
+
+  function toggleAutomation(state) {
+    if (!state.automationOwned) return { ok: false, message: 'Achète d’abord l’automatisation.' };
+    state.automationEnabled = !state.automationEnabled;
+    return {
+      ok: true,
+      message: 'Automatisation ' + (state.automationEnabled ? 'activée.' : 'désactivée.')
+    };
+  }
+
+  function lineRequirementMet(state, line) {
+    if (state.sales < (line.requiresSales || 0)) return false;
+    if (line.requiresLine && !state.unlockedLines.includes(line.requiresLine)) return false;
+    if (line.requiresWarehouse && state.warehouseLevel < line.requiresWarehouse) return false;
+    return true;
+  }
+
+  function lineRequirementLabel(line) {
+    const labels = [];
+    if (line.requiresSales) labels.push(line.requiresSales + ' tracteur(s) vendu(s)');
+    if (line.requiresLine) labels.push(getLine(line.requiresLine).name + ' débloquée');
+    if (line.requiresWarehouse) labels.push('entrepôt niveau ' + line.requiresWarehouse);
+    return labels.join(' + ');
+  }
+
+  function unlockProductLine(state, id) {
+    const line = getLine(id);
+    if (!line) return { ok: false, message: 'Filière inconnue.' };
+    if (state.unlockedLines.includes(id)) return { ok: false, message: 'Filière déjà débloquée.' };
+    if (!lineRequirementMet(state, line)) {
+      return { ok: false, message: 'Conditions : ' + lineRequirementLabel(line) + '.' };
+    }
+    if (state.money < line.unlockCost) return { ok: false, message: 'Argent insuffisant pour débloquer ' + line.name + '.' };
+    state.money -= line.unlockCost;
+    state.unlockedLines.push(id);
+    return { ok: true, message: 'Filière ' + line.name + ' débloquée.' };
+  }
+
+  function startProduction(state, id, now) {
+    const line = getLine(id);
+    if (!line) return { ok: false, message: 'Filière inconnue.' };
+    if (!state.unlockedLines.includes(id)) return { ok: false, message: 'Débloque d’abord cette filière.' };
+    if (state.productions[id]) return { ok: false, message: 'Production déjà en cours.' };
+    if (state.money < line.productionCost) return { ok: false, message: 'Argent insuffisant pour lancer la production.' };
+    state.money -= line.productionCost;
+    state.productions[id] = { endsAt: now + line.productionDuration };
+    return { ok: true, message: 'Production de ' + line.name + ' lancée.' };
+  }
+
+  function tickProductions(state, now) {
+    const completed = [];
+    Object.keys(state.productions).forEach(function (id) {
+      const production = state.productions[id];
+      const line = getLine(id);
+      if (production && line && production.endsAt <= now) {
+        state.money += line.productionReward;
+        state.totalEarned += line.productionReward;
+        completed.push({ line: line, reward: line.productionReward });
+        delete state.productions[id];
+      }
+    });
+    return completed;
+  }
+
+  function automationStep(state) {
+    if (!state.automationOwned || !state.automationEnabled) {
+      return { ok: false, message: 'Automatisation inactive.' };
+    }
+    const next = PARTS.find(function (part) { return !state.placed.includes(part.id); });
+    if (!next) return { ok: false, message: 'Tracteur complet.' };
+    if (state.inventory[next.id]) return placePart(state, next.id);
+    return orderPart(state, next.id);
+  }
+
+  return {
+    PARTS: PARTS,
+    PRODUCT_LINES: PRODUCT_LINES,
+    MIN_PARTS_TO_SELL: MIN_PARTS_TO_SELL,
+    AUTOMATION_COST: AUTOMATION_COST,
+    createInitialState: createInitialState,
+    getPart: getPart,
+    getLine: getLine,
+    inventoryCount: inventoryCount,
+    warehouseCapacity: warehouseCapacity,
+    warehouseUpgradeCost: warehouseUpgradeCost,
+    warehouseUpgradeRequirement: warehouseUpgradeRequirement,
+    sellReward: sellReward,
+    canSell: canSell,
+    orderPart: orderPart,
+    placePart: placePart,
+    sellTractor: sellTractor,
+    upgradeWarehouse: upgradeWarehouse,
+    buyAutomation: buyAutomation,
+    toggleAutomation: toggleAutomation,
+    lineRequirementMet: lineRequirementMet,
+    lineRequirementLabel: lineRequirementLabel,
+    unlockProductLine: unlockProductLine,
+    startProduction: startProduction,
+    tickProductions: tickProductions,
+    automationStep: automationStep
+  };
+});
