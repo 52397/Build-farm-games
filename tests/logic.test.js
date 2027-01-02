@@ -36,6 +36,7 @@ function placeParts(state, count) {
   assert.equal(state.branding.bodyColor, '#2a9d8f');
   assert.equal(state.display.toneMapping, 'aces');
   assert.equal(state.display.toneMappingExposure, 1.15);
+  assert.equal(state.display.quality, 'auto');
   assert.equal(state.profile.name, '');
 }
 
@@ -160,11 +161,13 @@ function placeParts(state, count) {
 
 {
   const state = logic.createInitialState();
-  const result = logic.updateDisplaySettings(state, { toneMapping: 'reinhard', toneMappingExposure: 1.4 });
+  const result = logic.updateDisplaySettings(state, { toneMapping: 'reinhard', toneMappingExposure: 1.4, quality: 'economique' });
   assert.equal(result.ok, true);
   assert.equal(state.display.toneMapping, 'reinhard');
   assert.equal(state.display.toneMappingExposure, 1.4);
+  assert.equal(state.display.quality, 'economique');
   assert.equal(logic.updateDisplaySettings(state, { toneMapping: 'unknown' }).ok, false);
+  assert.equal(logic.updateDisplaySettings(state, { quality: 'unknown' }).ok, false);
   assert.equal(logic.updateDisplaySettings(state, { toneMappingExposure: 3 }).ok, false);
 }
 

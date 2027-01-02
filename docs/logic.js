@@ -86,6 +86,7 @@
   const AUTOMATION_COST = 2500;
   const STICKERS = ['none', 'star', 'stripes'];
   const TONE_MAPPINGS = ['none', 'linear', 'reinhard', 'cineon', 'aces'];
+  const QUALITY_MODES = ['auto', 'economique', 'haute'];
 
   function createInitialState() {
     return {
@@ -111,7 +112,8 @@
       },
       display: {
         toneMapping: 'aces',
-        toneMappingExposure: 1.15
+        toneMappingExposure: 1.15,
+        quality: 'auto'
       }
     };
   }
@@ -371,13 +373,16 @@
     if (!TONE_MAPPINGS.includes(next.toneMapping)) {
       return { ok: false, message: 'Mode de tone mapping inconnu.' };
     }
+    if (!QUALITY_MODES.includes(next.quality)) {
+      return { ok: false, message: 'Mode de qualité inconnu.' };
+    }
     const exposure = Number(next.toneMappingExposure);
     if (!Number.isFinite(exposure) || exposure < 0.5 || exposure > 2) {
       return { ok: false, message: 'L’exposition doit être comprise entre 0,5 et 2.' };
     }
     next.toneMappingExposure = Math.round(exposure * 100) / 100;
     state.display = next;
-    return { ok: true, message: 'Réglages de tone mapping sauvegardés.' };
+    return { ok: true, message: 'Réglages d’affichage et de performance sauvegardés.' };
   }
 
   function setProfileName(state, name) {
@@ -392,6 +397,7 @@
     MISSIONS: MISSIONS,
     STICKERS: STICKERS,
     TONE_MAPPINGS: TONE_MAPPINGS,
+    QUALITY_MODES: QUALITY_MODES,
     MIN_PARTS_TO_SELL: MIN_PARTS_TO_SELL,
     AUTOMATION_COST: AUTOMATION_COST,
     createInitialState: createInitialState,

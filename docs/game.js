@@ -6,6 +6,8 @@
   const $ = function (id) { return document.getElementById(id); };
 
   let state = loadState();
+  let ecoQuality = false;
+  let lastRenderAt = 0;
   let scene;
   let camera;
   let renderer;
@@ -29,6 +31,9 @@
   let yaw = 0;
   let pitch = 0.12;
   let cameraMode = 'third';
+  let driving = false;
+  let tractorSpeed = 0;
+  let tractorYaw = 0;
   let landscapeMode = false;
   let started = false;
   let activePanel = null;
@@ -83,8 +88,49 @@
     return Math.round(value).toLocaleString('fr-FR') + ' €';
   }
 
+  function cylinderGeometry(radiusTop, radiusBottom, height, segments) {
+    return new THREE.CylinderGeometry(radiusTop, radiusBottom, height, ecoQuality ? Math.max(6, Math.floor(segments / 3)) : segments);
+  }
+
+  function sphereGeometry(radius, widthSegments, heightSegments) {
+    return new THREE.SphereGeometry(
+      radius,
+      ecoQuality ? Math.max(6, Math.floor(widthSegments / 2)) : widthSegments,
+      ecoQuality ? Math.max(4, Math.floor(heightSegments / 2)) : heightSegments
+    );
+  }
+
+  function torusGeometry(radius, tube, radialSegments, tubularSegments, arc) {
+    return new THREE.TorusGeometry(
+      radius,
+      tube,
+      ecoQuality ? Math.max(4, Math.floor(radialSegments / 2)) : radialSegments,
+      ecoQuality ? Math.max(8, Math.floor(tubularSegments / 2)) : tubularSegments,
+      arc
+    );
+  }
+
+  function tubeGeometry(curve, tubularSegments, radius, radialSegments, closed) {
+    return new THREE.TubeGeometry(
+      curve,
+      ecoQuality ? Math.max(8, Math.floor(tubularSegments / 2)) : tubularSegments,
+      radius,
+      ecoQuality ? 4 : radialSegments,
+      closed
+    );
+  }
+
+  function surfaceMaterial(options) {
+    if (!ecoQuality) return new THREE.MeshStandardMaterial(options);
+    const settings = {};
+    ['color', 'map', 'emissive', 'emissiveIntensity', 'transparent', 'opacity', 'side'].forEach(function (key) {
+      if (Object.prototype.hasOwnProperty.call(options, key)) settings[key] = options[key];
+    });
+    return new THREE.MeshLambertMaterial(settings);
+  }
+
   function material(color, options) {
-    return new THREE.MeshStandardMaterial(Object.assign({ color: color, roughness: 0.82, metalness: 0.05 }, options || {}));
+    return surfaceMaterial(Object.assign({ color: color, roughness: 0.82, metalness: 0.05 }, options || {}));
   }
 
   function addBox(parent, width, height, depth, color, x, y, z) {
@@ -97,7 +143,7 @@
   }
 
   function addCylinder(parent, radius, height, color, x, y, z, rotationZ) {
-    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, height, 32), material(color));
+    const mesh = new THREE.Mesh(cylinderGeometry(radius, radius, height, 32), material(color));
     mesh.position.set(x, y, z);
     if (rotationZ) mesh.rotation.z = rotationZ;
     mesh.castShadow = true;
@@ -107,7 +153,7 @@
   }
 
   function addSphere(parent, radius, color, x, y, z) {
-    const mesh = new THREE.Mesh(new THREE.SphereGeometry(radius, 32, 24), material(color));
+    const mesh = new THREE.Mesh(sphereGeometry(radius, 32, 24), material(color));
     mesh.position.set(x, y, z);
     mesh.castShadow = true;
     parent.add(mesh);
@@ -307,7 +353,7 @@
     addBox(group, 4.2, 2.1, 0.12, 0x8d6e63, 0, 0, 0);
     const board = new THREE.Mesh(
       new THREE.PlaneGeometry(4.0, 1.9),
-      new THREE.MeshStandardMaterial({ map: makePegboardTexture(), roughness: 0.9 })
+      surfaceMaterial({ map: makePegboardTexture(), roughness: 0.9 })
     );
     board.position.z = 0.07;
     group.add(board);
@@ -317,7 +363,7 @@
     addCylinder(group, 0.09, 0.55, 0xef4444, -0.4, 0.65, 0.16, 0);
     addBox(group, 0.12, 0.7, 0.1, 0x8d6e63, 0.5, 0.1, 0.16);
     addCylinder(group, 0.08, 0.5, 0x3b82f6, 0.5, 0.6, 0.16, 0);
-    const wrench = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.05, 6, 12, Math.PI * 1.4), material(0xadb5bd));
+    const wrench = new THREE.Mesh(torusGeometry(0.18, 0.05, 6, 12, Math.PI * 1.4), material(0xadb5bd));
     wrench.position.set(1.35, 0.35, 0.16);
     group.add(wrench);
     addBox(group, 0.1, 0.65, 0.1, 0xadb5bd, 1.35, -0.1, 0.16);
@@ -331,24 +377,26 @@
     parent.add(group);
     addBox(group, 1.5, 2.5, 1.0, 0x111827, 0, 1.25, 0);
     const lightColors = [0x22d3ee, 0x22c55e, 0xa78bfa, 0xf59e0b];
-    for (let row = 0; row < 5; row += 1) {
+    const rowCount = ecoQuality ? 3 : 5;
+    const columnCount = ecoQuality ? 2 : 4;
+    for (let row = 0; row < rowCount; row += 1) {
       addBox(group, 1.25, 0.32, 0.08, 0x1f2937, 0, 0.45 + row * 0.42, 0.54);
-      for (let column = 0; column < 4; column += 1) {
+      for (let column = 0; column < columnCount; column += 1) {
         const color = lightColors[(row + column) % lightColors.length];
-        const lightMaterial = new THREE.MeshStandardMaterial({
+        const lightMaterial = surfaceMaterial({
           color: color,
           emissive: color,
           emissiveIntensity: 1.8,
           roughness: 0.3
         });
         const light = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 0.05), lightMaterial);
-        light.position.set(-0.42 + column * 0.28, 0.45 + row * 0.42, 0.6);
+        light.position.set((column - (columnCount - 1) / 2) * 0.28, 0.45 + row * 0.42, 0.6);
         group.add(light);
       }
     }
     for (let index = 0; index < 3; index += 1) {
       const cable = new THREE.Mesh(
-        new THREE.TorusGeometry(0.45 + index * 0.12, 0.035, 6, 16, Math.PI),
+        torusGeometry(0.45 + index * 0.12, 0.035, 6, 16, Math.PI),
         material([0x22d3ee, 0xf59e0b, 0xa78bfa][index])
       );
       cable.position.set(-0.35 + index * 0.35, 2.45, 0.2);
@@ -365,20 +413,21 @@
     const group = new THREE.Group();
     group.position.set(x, y, z);
     parent.add(group);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.045, 12, 32), material(0x111827));
+    const ring = new THREE.Mesh(torusGeometry(radius, 0.045, 12, 32), material(0x111827));
     group.add(ring);
-    const glowMaterial = new THREE.MeshStandardMaterial({
+    const glowMaterial = surfaceMaterial({
       color: color,
       emissive: color,
       emissiveIntensity: 2.0,
       roughness: 0.25
     });
-    const glow = new THREE.Mesh(new THREE.TorusGeometry(radius * 0.78, 0.025, 8, 32), glowMaterial);
+    const glow = new THREE.Mesh(torusGeometry(radius * 0.78, 0.025, 8, 32), glowMaterial);
     glow.position.z = 0.02;
     group.add(glow);
-    for (let index = 0; index < 5; index += 1) {
+    const bladeCount = ecoQuality ? 3 : 5;
+    for (let index = 0; index < bladeCount; index += 1) {
       const blade = addBox(group, radius * 0.65, 0.1, 0.04, 0x374151, 0, 0, 0.03);
-      blade.rotation.z = index * Math.PI * 2 / 5;
+      blade.rotation.z = index * Math.PI * 2 / bladeCount;
     }
     addSphere(group, radius * 0.18, color, 0, 0, 0.05);
     return group;
@@ -393,7 +442,8 @@
     const glass = addBox(group, 1.2, 1.8, 0.05, 0x38bdf8, 0.72, 0, 0);
     glass.material.transparent = true;
     glass.material.opacity = 0.25;
-    [-0.6, 0, 0.6].forEach(function (fanY, index) {
+    const fanPositions = ecoQuality ? [0] : [-0.6, 0, 0.6];
+    fanPositions.forEach(function (fanY, index) {
       addFan(group, 0, fanY, 0.44, 0.27, index === 1 ? 0x22d3ee : 0x22c55e);
     });
     addBox(group, 1.1, 0.18, 0.1, 0x22c55e, 0, 0.85, 0.44);
@@ -407,23 +457,24 @@
     const middle = start.clone().add(end).multiplyScalar(0.5);
     middle.y -= 0.6;
     const curve = new THREE.QuadraticBezierCurve3(start, middle, end);
-    const wire = new THREE.Mesh(new THREE.TubeGeometry(curve, 32, 0.025, 8, false), material(0x27272a));
+    const wire = new THREE.Mesh(tubeGeometry(curve, 32, 0.025, 8, false), material(0x27272a));
     parent.add(wire);
     const colors = [0xffd166, 0xf97316, 0x22d3ee, 0xa78bfa];
-    for (let index = 0; index <= count; index += 1) {
-      const point = curve.getPoint(index / count);
+    const bulbCount = ecoQuality ? Math.max(2, Math.floor(count / 2)) : count;
+    for (let index = 0; index <= bulbCount; index += 1) {
+      const point = curve.getPoint(index / bulbCount);
       const color = colors[index % colors.length];
-      const bulbMaterial = new THREE.MeshStandardMaterial({
+      const bulbMaterial = surfaceMaterial({
         color: color,
         emissive: color,
         emissiveIntensity: 1.6,
         roughness: 0.25
       });
-      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.09, 16, 12), bulbMaterial);
+      const bulb = new THREE.Mesh(sphereGeometry(0.09, 16, 12), bulbMaterial);
       bulb.position.copy(point);
       bulb.position.y -= 0.12;
       parent.add(bulb);
-      if (index % 4 === 0) {
+      if (!ecoQuality && index % 4 === 0) {
         const light = new THREE.PointLight(color, 0.22, 3.5);
         light.position.copy(bulb.position);
         parent.add(light);
@@ -450,7 +501,7 @@
     scene.add(group);
     const cloudMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff });
     [[0, 0, 0, 1.2], [1.1, 0.2, 0, 0.9], [-1.1, 0.1, 0.2, 0.8], [0.3, 0.55, 0, 0.8]].forEach(function (part) {
-      const sphere = new THREE.Mesh(new THREE.SphereGeometry(part[3], 12, 8), cloudMaterial);
+      const sphere = new THREE.Mesh(sphereGeometry(part[3], 12, 8), cloudMaterial);
       sphere.position.set(part[0], part[1], part[2]);
       group.add(sphere);
     });
@@ -460,7 +511,7 @@
   function spawnSparks(position, color) {
     for (let index = 0; index < 12; index += 1) {
       const mesh = new THREE.Mesh(
-        new THREE.SphereGeometry(0.055, 6, 4),
+        sphereGeometry(0.055, 6, 4),
         new THREE.MeshBasicMaterial({ color: color || 0xffd166 })
       );
       mesh.position.copy(position);
@@ -558,6 +609,46 @@
     }
   }
 
+  function shouldUseEcoQuality() {
+    const preference = state.display && state.display.quality ? state.display.quality : 'auto';
+    if (preference === 'economique') return true;
+    if (preference === 'haute') return false;
+    const mobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+    const memory = Number(navigator.deviceMemory) || 0;
+    const cores = Number(navigator.hardwareConcurrency) || 0;
+    return mobile || (memory > 0 && memory <= 4) || (cores > 0 && cores <= 4);
+  }
+
+  function applyQualitySettings() {
+    ecoQuality = shouldUseEcoQuality();
+    if (!renderer) return;
+    renderer.shadowMap.enabled = !ecoQuality;
+    renderer.shadowMap.type = ecoQuality ? THREE.BasicShadowMap : THREE.PCFSoftShadowMap;
+    renderer.setPixelRatio(ecoQuality ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+    const container = $('scene');
+    if (container) renderer.setSize(container.clientWidth, container.clientHeight);
+    if (camera) {
+      camera.far = ecoQuality ? 90 : 140;
+      camera.updateProjectionMatrix();
+    }
+    if (scene) {
+      let pointLightIndex = 0;
+      scene.traverse(function (object) {
+        if (object.isPointLight) {
+          pointLightIndex += 1;
+          object.visible = !ecoQuality || pointLightIndex <= 2;
+        }
+        if (object.isDirectionalLight) {
+          object.castShadow = !ecoQuality;
+          if (object.shadow && object.shadow.mapSize) {
+            const size = ecoQuality ? 512 : 1024;
+            object.shadow.mapSize.set(size, size);
+          }
+        }
+      });
+    }
+  }
+
   function applyDisplaySettings() {
     if (!renderer) return;
     const settings = state.display || Logic.createInitialState().display;
@@ -570,14 +661,16 @@
     };
     renderer.toneMapping = Object.prototype.hasOwnProperty.call(mappings, settings.toneMapping) ? mappings[settings.toneMapping] : THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = settings.toneMappingExposure;
+    applyQualitySettings();
   }
 
   function setupThree() {
     const container = $('scene');
-    renderer = new THREE.WebGLRenderer({ antialias: true });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 3));
+    ecoQuality = shouldUseEcoQuality();
+    renderer = new THREE.WebGLRenderer({ antialias: !ecoQuality, powerPreference: ecoQuality ? 'low-power' : 'high-performance' });
+    renderer.setPixelRatio(ecoQuality ? 1 : Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(container.clientWidth, container.clientHeight);
-    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.enabled = !ecoQuality;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.outputEncoding = THREE.sRGBEncoding;
     applyDisplaySettings();
@@ -586,7 +679,7 @@
     scene = new THREE.Scene();
     scene.background = new THREE.Color(0x8ecae6);
     scene.fog = new THREE.Fog(0x8ecae6, 36, 85);
-    camera = new THREE.PerspectiveCamera(60, container.clientWidth / container.clientHeight, 0.1, 160);
+    camera = new THREE.PerspectiveCamera(60, container.clientWidth / container.clientHeight, 0.1, ecoQuality ? 90 : 140);
     clock = new THREE.Clock();
 
     const hemisphere = new THREE.HemisphereLight(0xfff4e0, 0x49633f, 0.9);
@@ -757,8 +850,8 @@
     const color = [0xf4a261, 0x52b788, 0x38bdf8][index];
     addCylinder(group, 1.35, 0.18, color, 0, 0.09, 0, 0);
     const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(1.5, 0.08, 12, 32),
-      new THREE.MeshStandardMaterial({ color: color, emissive: color, emissiveIntensity: 1.2, roughness: 0.3 })
+      torusGeometry(1.5, 0.08, 12, 32),
+      surfaceMaterial({ color: color, emissive: color, emissiveIntensity: 1.2, roughness: 0.3 })
     );
     ring.rotation.x = Math.PI / 2;
     ring.position.y = 0.22;
@@ -785,8 +878,10 @@
     });
     [-22, 22].forEach(function (x) {
       addBox(scene, 10, 0.04, 12, 0x8d6e63, x, -0.27, 2);
-      for (let row = -4; row <= 4; row += 1) {
-        addBox(scene, 9, 0.05, 0.18, 0x52b788, x, -0.22, 2 + row * 1.2);
+      const rowCount = ecoQuality ? 3 : 9;
+      for (let row = 0; row < rowCount; row += 1) {
+        const z = 2 + (row - (rowCount - 1) / 2) * (ecoQuality ? 3 : 1.2);
+        addBox(scene, 9, 0.05, 0.18, 0x52b788, x, -0.22, z);
       }
     });
     addBox(scene, 84, 0.45, 0.2, 0x8d6e63, 0, 0.22, 42);
@@ -845,7 +940,7 @@
     addBox(group, 0.18, 0.08, 0.28, 0x6c757d, 0.75, 1.1, 0.45);
     addBox(group, 0.45, 0.02, 0.3, 0xf8f9fa, -0.65, 1.09, 0.25);
     addCylinder(group, 0.12, 0.25, 0xe76f51, -0.75, 1.2, -0.25, 0);
-    const mugHandle = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.025, 6, 12), material(0xe76f51));
+    const mugHandle = new THREE.Mesh(torusGeometry(0.1, 0.025, 6, 12), material(0xe76f51));
     mugHandle.position.set(-0.62, 1.2, -0.25);
     group.add(mugHandle);
     if (id === 'parts') {
@@ -901,13 +996,13 @@
     createStation('sales', 'VENTE', 6, 2, 3, 0xe9c46a, '💰 Comptoir de vente : vends ton tracteur');
     createStation('management', 'GÉRER', 6, -4, 3, 0x8e7dbe, '🏭 Bureau : entrepôt, automatisation et filières');
 
-    const platform = new THREE.Mesh(new THREE.CylinderGeometry(3.1, 3.1, 0.25, 64), material(0x6c757d));
+    const platform = new THREE.Mesh(cylinderGeometry(3.1, 3.1, 0.25, 64), material(0x6c757d));
     platform.position.set(0, 0.12, -6);
     platform.receiveShadow = true;
     scene.add(platform);
     const platformRing = new THREE.Mesh(
-      new THREE.TorusGeometry(3.0, 0.06, 12, 48),
-      new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x38bdf8, emissiveIntensity: 1.4, roughness: 0.3 })
+      torusGeometry(3.0, 0.06, 12, 48),
+      surfaceMaterial({ color: 0x38bdf8, emissive: 0x38bdf8, emissiveIntensity: 1.4, roughness: 0.3 })
     );
     platformRing.rotation.x = Math.PI / 2;
     platformRing.position.set(0, 0.28, -6);
@@ -969,7 +1064,7 @@
     const curve = new THREE.CatmullRomCurve3(points.map(function (point) {
       return new THREE.Vector3(point[0], point[1], point[2]);
     }));
-    const hose = new THREE.Mesh(new THREE.TubeGeometry(curve, 32, radius || 0.05, 10, false), material(color || 0x212529));
+    const hose = new THREE.Mesh(tubeGeometry(curve, 32, radius || 0.05, 10, false), material(color || 0x212529));
     hose.castShadow = true;
     parent.add(hose);
     return hose;
@@ -981,8 +1076,9 @@
     if (rotationZ) group.rotation.z = rotationZ;
     parent.add(group);
     addCylinder(group, radius, width, color, 0, 0, 0, 0);
-    for (let index = 0; index < 12; index += 1) {
-      const angle = index * Math.PI / 6;
+    const toothCount = ecoQuality ? 6 : 12;
+    for (let index = 0; index < toothCount; index += 1) {
+      const angle = index * Math.PI * 2 / toothCount;
       const tooth = addBox(
         group,
         0.08,
@@ -1004,9 +1100,13 @@
     group.position.set(x, y, z);
     parent.add(group);
     addBox(group, 1.0, 0.06, 0.36, 0x374151, 0, 0, 0);
-    for (let row = 0; row < 3; row += 1) {
-      for (let column = 0; column < 8; column += 1) {
-        addBox(group, 0.09, 0.035, 0.08, 0x9ca3af, -0.39 + column * 0.11, 0.05, -0.1 + row * 0.1);
+    const rowCount = ecoQuality ? 2 : 3;
+    const columnCount = ecoQuality ? 4 : 8;
+    for (let row = 0; row < rowCount; row += 1) {
+      for (let column = 0; column < columnCount; column += 1) {
+        const x = -0.39 + column * (0.78 / (columnCount - 1));
+        const z = -0.1 + row * (0.2 / (rowCount - 1));
+        addBox(group, 0.09, 0.035, 0.08, 0x9ca3af, x, 0.05, z);
       }
     }
     return group;
@@ -1031,14 +1131,16 @@
     addCylinder(parent, radius * 0.55, width + 0.02, 0xadb5bd, x, y, z, Math.PI / 2);
     addCylinder(parent, radius * 0.4, width + 0.01, 0x6c757d, x, y, z, Math.PI / 2);
     addCylinder(parent, radius * 0.22, width + 0.04, 0x495057, x, y, z, Math.PI / 2);
-    for (let index = 0; index < 5; index += 1) {
+    const spokeCount = ecoQuality ? 3 : 5;
+    for (let index = 0; index < spokeCount; index += 1) {
       const spoke = addBox(parent, width + 0.04, 0.06, radius * 0.75, 0xadb5bd, x, y, z);
-      spoke.rotation.x = index * Math.PI * 2 / 5;
+      spoke.rotation.x = index * Math.PI * 2 / spokeCount;
     }
+    const boltCount = ecoQuality ? 3 : 6;
     [-1, 1].forEach(function (side) {
       const faceX = x + side * (width / 2 + 0.03);
-      for (let index = 0; index < 6; index += 1) {
-        const angle = index * Math.PI / 3;
+      for (let index = 0; index < boltCount; index += 1) {
+        const angle = index * Math.PI * 2 / boltCount;
         addCylinder(
           parent,
           0.04,
@@ -1051,8 +1153,9 @@
         );
       }
     });
-    for (let index = 0; index < 12; index += 1) {
-      const angle = index * Math.PI / 6;
+    const treadCount = ecoQuality ? 6 : 12;
+    for (let index = 0; index < treadCount; index += 1) {
+      const angle = index * Math.PI * 2 / treadCount;
       const tread = addBox(
         parent,
         width + 0.06,
@@ -1126,7 +1229,7 @@
       addBox(tractorGroup, 0.08, 0.08, 1.0, 0x6c757d, 0.3, 1.05, 0.75);
     } else if (id === 'steering') {
       addCylinder(tractorGroup, 0.06, 0.85, 0x495057, 0, 1.65, 0.05, 0);
-      const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.06, 12, 32), material(0x212529));
+      const wheel = new THREE.Mesh(torusGeometry(0.36, 0.06, 12, 32), material(0x212529));
       wheel.position.set(0, 2.05, 0.05);
       wheel.rotation.x = Math.PI / 2;
       wheel.castShadow = true;
@@ -1323,7 +1426,10 @@
   }
 
   function renderAssemblyPanel() {
+    const canDrive = driving || (state.placed.length > 0 && isNearTractor());
     let html = '<p class="panel-intro">Pose les pièces livrées une par une sur le tracteur 3D. Les bras robotiques agissent lors de l’automatisation.</p>' + progressHtml();
+    html += '<article class="game-card"><h3>🚜 Conduite</h3><p>Approche le tracteur, monte à bord avec Conduire ou F, puis utilise ZQSD ou le joystick pour rouler.</p>' +
+      '<div class="card-actions"><button class="action-btn" type="button" data-action="toggle-driving" ' + (canDrive ? '' : 'disabled') + '>' + (driving ? 'Descendre du tracteur' : 'Conduire le tracteur') + '</button></div></article>';
     if (state.automationOwned) {
       html += '<article class="game-card"><div class="card-row"><h3>🤖 Automatisation partielle</h3><span class="badge ' + (state.automationEnabled ? '' : 'warn') + '">' + (state.automationEnabled ? 'Active' : 'Inactive') + '</span></div>' +
         '<p>Elle attend les livraisons puis fait poser les pièces par les bras robotiques, une par une.</p><div class="card-actions"><button class="action-btn secondary" type="button" data-action="toggle-automation">' + (state.automationEnabled ? 'Désactiver' : 'Activer') + '</button></div></article>';
@@ -1429,6 +1535,11 @@
       ['linear', 'Linéaire'],
       ['none', 'Aucun']
     ];
+    const qualityOptions = [
+      ['auto', 'Automatique — léger sur mobile'],
+      ['economique', 'Économique — plus fluide'],
+      ['haute', 'Haute qualité']
+    ];
     let html = '<p class="panel-intro">Peins ta carrosserie, crée ta marque et règle l’affichage 3D. Tout est sauvegardé sur cet appareil.</p><div class="card-list">';
     html += '<article class="game-card" id="paint-section"><h3>🚜 Peinture de la carrosserie</h3>' +
       '<p>Choisis une couleur ou une nuance, puis applique-la au tracteur.</p>' +
@@ -1457,24 +1568,29 @@
       '<button class="action-btn secondary" type="button" data-action="remove-logo">Retirer la photo</button>' +
       '<button class="action-btn" type="button" data-action="save-branding">Enregistrer le logo</button>' +
       '</div><p>Le bouton Choisir une photo demande l’accès à ta galerie. L’image reste sur cet appareil.</p></article>';
-    html += '<article class="game-card"><h3>💡 Affichage 3D et tone mapping</h3>' +
-      '<p>Choisis le mode de tone mapping et ajuste la luminosité du rendu.</p>' +
+    html += '<article class="game-card"><h3>💡 Affichage 3D, tone mapping et performance</h3>' +
+      '<p>Choisis le tone mapping, la qualité graphique et la luminosité du rendu.</p>' +
       '<label class="field">Mode de tone mapping<select id="tone-mapping">' +
       toneOptions.map(function (option) {
         return '<option value="' + option[0] + '" ' + (display.toneMapping === option[0] ? 'selected' : '') + '>' + option[1] + '</option>';
       }).join('') +
       '</select></label>' +
+      '<label class="field">Qualité graphique<select id="quality-mode">' +
+      qualityOptions.map(function (option) {
+        return '<option value="' + option[0] + '" ' + ((display.quality || 'auto') === option[0] ? 'selected' : '') + '>' + option[1] + '</option>';
+      }).join('') +
+      '</select></label>' +
       '<label class="field">Exposition <output id="tone-exposure-value">' + Number(display.toneMappingExposure).toFixed(2).replace('.', ',') + '</output>' +
       '<input id="tone-exposure" type="range" min="0.5" max="2" step="0.05" value="' + display.toneMappingExposure + '"></label>' +
-      '<div class="card-actions"><button class="action-btn" type="button" data-action="save-display">Appliquer le tone mapping</button></div></article>';
+      '<div class="card-actions"><button class="action-btn" type="button" data-action="save-display">Appliquer l’affichage</button></div></article>';
     return html + '</div>';
   }
 
   function renderHelpPanel() {
     return '<p class="panel-intro">Objectif : bâtir ton empire agricole, du tracteur tondeuse jusqu’aux avions.</p><div class="card-list">' +
-      '<article class="game-card"><h3>🎮 Se déplacer</h3><p>Utilise le joystick tactile ou ZQSD/WASD. Glisse sur l’écran 3D pour regarder autour de toi.</p></article>' +
+      '<article class="game-card"><h3>🎮 Se déplacer et conduire</h3><p>Utilise le joystick tactile ou ZQSD/WASD pour marcher. Approche le tracteur puis utilise Conduire ou F ; ZQSD/le joystick fait rouler le tracteur et F en descend.</p></article>' +
       '<article class="game-card"><h3>🔄 Mode horizontal</h3><p>Utilise le bouton Horizontal sur le côté droit ou la touche L. Si le navigateur ne verrouille pas l’orientation, tourne simplement ton téléphone.</p></article>' +
-      '<article class="game-card"><h3>💡 Tone mapping</h3><p>Ouvre Peinture ou 🎨, puis la section Affichage 3D pour choisir ACES, Reinhard, Cineon, linéaire ou aucun mode et régler l’exposition.</p></article>' +
+      '<article class="game-card"><h3>💡 Affichage et performance</h3><p>Ouvre Peinture ou 🎨, puis la section Affichage 3D pour régler le tone mapping, l’exposition et la qualité. Sur mobile, le mode Automatique active automatiquement l’option Économique pour limiter la RAM et le GPU.</p></article>' +
       '<article class="game-card"><h3>🗺️ Missions dans la map ouverte</h3><p>Ouvre la porte avec 🚪 ou G, puis rejoins un marqueur extérieur. Le bouton Missions liste les contrats ; chacun consomme le tracteur assemblé et rapporte de l’argent.</p></article>' +
       '<article class="game-card"><h3>🚪 Garage et livraisons</h3><p>Ouvre la porte avec le bouton 🚪 ou la touche G. Les colis et camions arrivent à l’extérieur avant d’entrer.</p></article>' +
       '<article class="game-card"><h3>🎨 Peinture et marque</h3><p>Utilise le bouton Peinture en bas pour choisir la couleur de la carrosserie. Le bouton 🎨 ouvre aussi le profil, le logo, les autocollants et le tone mapping.</p></article>' +
@@ -1507,6 +1623,7 @@
   }
 
   function openPanel(name) {
+    if (driving) tractorSpeed = 0;
     activePanel = name;
     $('panel-overlay').classList.remove('hidden');
     renderPanel();
@@ -1539,6 +1656,10 @@
     const id = button.getAttribute('data-id');
     let result;
 
+    if (action === 'toggle-driving') {
+      toggleDriving();
+      return;
+    }
     if (action === 'reset') {
       if (window.confirm('Effacer la sauvegarde et recommencer ?')) {
         localStorage.removeItem(STORAGE_KEY);
@@ -1577,7 +1698,8 @@
     } else if (action === 'save-display') {
       result = Logic.updateDisplaySettings(state, {
         toneMapping: $('tone-mapping').value,
-        toneMappingExposure: Number($('tone-exposure').value)
+        toneMappingExposure: Number($('tone-exposure').value),
+        quality: $('quality-mode').value
       });
     } else if (action === 'order') result = Logic.orderPart(state, id, Date.now());
     else if (action === 'place') result = Logic.placePart(state, id);
@@ -1592,6 +1714,7 @@
     else return;
 
     if (action === 'order' && result.ok) garageDoorOpen = true;
+    if ((action === 'sell' || action === 'complete-mission') && result.ok && driving) toggleDriving();
     if ((action === 'place' || action === 'sell') && result.ok) {
       spawnSparks(new THREE.Vector3(0, 1.5, -6), 0xffd166);
     }
@@ -1705,6 +1828,7 @@
     $('help-btn').addEventListener('click', function () { openPanel('help'); });
     $('landscape-btn').addEventListener('click', toggleLandscapeMode);
     $('camera-btn').addEventListener('click', toggleCamera);
+    $('tractor-btn').addEventListener('click', toggleDriving);
     $('door-btn').addEventListener('click', toggleDoor);
     $('brand-btn').addEventListener('click', function () { openPanel('brand'); });
     $('panel-close').addEventListener('click', closePanel);
@@ -1718,8 +1842,10 @@
       button.addEventListener('click', function () { openPanel(button.getAttribute('data-panel')); });
     });
     window.addEventListener('keydown', function (event) {
+      if (event.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target.tagName)) return;
       keys[event.code] = true;
       if (event.code === 'KeyC') toggleCamera();
+      if (event.code === 'KeyF' && !event.repeat) toggleDriving();
       if (event.code === 'KeyL') toggleLandscapeMode();
       if (event.code === 'KeyG') toggleDoor();
       if (event.code === 'KeyB') openPanel('brand');
@@ -1729,21 +1855,105 @@
     });
     window.addEventListener('keyup', function (event) { keys[event.code] = false; });
     updateLandscapeButton();
+    updateDrivingButton();
     setupJoystick();
   }
 
-  function canEnterPosition(nextPosition) {
+  function isNearTractor() {
+    if (!player || !tractorGroup || driving) return false;
+    return player.position.distanceTo(tractorGroup.position) <= 4.5;
+  }
+
+  function updateDrivingButton() {
+    const button = $('tractor-btn');
+    if (!button) return;
+    button.querySelector('small').textContent = driving ? 'Descendre' : 'Conduire';
+    button.setAttribute('aria-label', driving ? 'Descendre du tracteur' : 'Conduire le tracteur');
+  }
+
+  function toggleDriving() {
+    if (activePanel) closePanel();
+    if (!driving) {
+      if (!state.placed.length) {
+        showToast('Assemble au moins une pièce avant de conduire.');
+        return;
+      }
+      if (!isNearTractor()) {
+        showToast('Rejoins le tracteur sur la plateforme pour monter à bord.');
+        return;
+      }
+      driving = true;
+      tractorSpeed = 0;
+      tractorYaw = tractorGroup.rotation.y;
+      yaw = tractorYaw;
+      player.position.set(tractorGroup.position.x, 0, tractorGroup.position.z);
+      player.visible = false;
+      showToast('Conduite activée : ZQSD ou joystick pour rouler, F pour descendre.');
+    } else {
+      driving = false;
+      tractorSpeed = 0;
+      const exitPosition = tractorGroup.position.clone();
+      exitPosition.y = 0;
+      exitPosition.x += 2;
+      if (!canEnterPosition(exitPosition, tractorGroup.position, true)) exitPosition.x = tractorGroup.position.x - 2;
+      player.position.copy(exitPosition);
+      player.visible = cameraMode !== 'first';
+      showToast('Tu es descendu du tracteur.');
+    }
+    updateDrivingButton();
+  }
+
+  function updateDriving(dt) {
+    let throttle = 0;
+    let steer = 0;
+    if (keys.KeyZ || keys.KeyW || keys.ArrowUp) throttle += 1;
+    if (keys.KeyS || keys.ArrowDown) throttle -= 1;
+    if (keys.KeyQ || keys.KeyA || keys.ArrowLeft) steer -= 1;
+    if (keys.KeyD || keys.ArrowRight) steer += 1;
+    throttle += joystickVector.y;
+    steer += joystickVector.x;
+    throttle = Math.max(-1, Math.min(1, throttle));
+    steer = Math.max(-1, Math.min(1, steer));
+    const targetSpeed = throttle * (throttle < 0 ? 3 : 7);
+    tractorSpeed += (targetSpeed - tractorSpeed) * Math.min(1, dt * 4);
+    if (Math.abs(throttle) < 0.05) tractorSpeed *= Math.max(0, 1 - dt * 3);
+    if (Math.abs(tractorSpeed) < 0.02) tractorSpeed = 0;
+    if (Math.abs(tractorSpeed) > 0.1) {
+      tractorYaw -= steer * dt * 1.8 * (tractorSpeed < 0 ? -1 : 1);
+    }
+    tractorGroup.rotation.y = tractorYaw;
+    yaw = tractorYaw;
+    const nextPosition = tractorGroup.position.clone();
+    nextPosition.x += -Math.sin(tractorYaw) * tractorSpeed * dt;
+    nextPosition.z += -Math.cos(tractorYaw) * tractorSpeed * dt;
+    const limit = 41.2;
+    nextPosition.x = Math.max(-limit, Math.min(limit, nextPosition.x));
+    nextPosition.z = Math.max(-limit, Math.min(limit, nextPosition.z));
+    const moved = canEnterPosition(nextPosition, tractorGroup.position, true);
+    if (moved) {
+      tractorGroup.position.copy(nextPosition);
+      player.position.set(nextPosition.x, 0, nextPosition.z);
+    } else {
+      tractorSpeed *= 0.35;
+    }
+    return moved || Math.abs(tractorSpeed) > 0.05;
+  }
+
+  function canEnterPosition(nextPosition, fromPosition, vehicle) {
+    const origin = fromPosition || player.position;
     const half = warehouseSize / 2;
-    const currentInside = Math.abs(player.position.x) <= half && Math.abs(player.position.z) <= half;
+    const currentInside = Math.abs(origin.x) <= half && Math.abs(origin.z) <= half;
     const nextInside = Math.abs(nextPosition.x) <= half && Math.abs(nextPosition.z) <= half;
     if (currentInside === nextInside) return true;
     if (!garageDoorOpen) return false;
-    const throughFrontDoor = Math.abs(player.position.x) < 2.5 && Math.abs(nextPosition.x) < 2.5 &&
-      ((player.position.z <= half && nextPosition.z > half) || (player.position.z >= half && nextPosition.z < half));
+    const doorLimit = vehicle ? 1.5 : 2.5;
+    const throughFrontDoor = Math.abs(origin.x) < doorLimit && Math.abs(nextPosition.x) < doorLimit &&
+      ((origin.z <= half && nextPosition.z > half) || (origin.z >= half && nextPosition.z < half));
     return throughFrontDoor;
   }
 
   function updateMovement(dt) {
+    if (driving) return updateDriving(dt);
     let forward = 0;
     let strafe = 0;
     if (keys.KeyZ || keys.KeyW || keys.ArrowUp) forward += 1;
@@ -1775,23 +1985,24 @@
 
   function updateCamera() {
     if (!player) return;
+    const focus = driving && tractorGroup ? tractorGroup.position : player.position;
     if (cameraMode === 'first') {
       player.visible = false;
-      camera.position.set(player.position.x, player.position.y + 1.65, player.position.z);
+      camera.position.set(focus.x, focus.y + (driving ? 1.8 : 1.65), focus.z);
       camera.rotation.order = 'YXZ';
-      camera.rotation.y = yaw;
+      camera.rotation.y = driving ? tractorYaw : yaw;
       camera.rotation.x = pitch;
       camera.rotation.z = 0;
     } else {
-      player.visible = true;
-      const distance = 6;
-      const height = 3.4 + pitch * 2.5;
+      player.visible = !driving;
+      const distance = driving ? 8 : 6;
+      const height = (driving ? 4.2 : 3.4) + pitch * 2.5;
       camera.position.set(
-        player.position.x + Math.sin(yaw) * distance,
-        player.position.y + height,
-        player.position.z + Math.cos(yaw) * distance
+        focus.x + Math.sin(yaw) * distance,
+        focus.y + height,
+        focus.z + Math.cos(yaw) * distance
       );
-      camera.lookAt(player.position.x, player.position.y + 1.1, player.position.z);
+      camera.lookAt(focus.x, focus.y + 1.1, focus.z);
     }
   }
 
@@ -1799,6 +2010,12 @@
     const hint = $('station-hint');
     if (!started || activePanel || !player) {
       hint.classList.add('hidden');
+      nearestStation = null;
+      return;
+    }
+    if (driving) {
+      hint.textContent = '🚜 Conduite : ZQSD ou joystick pour rouler · F pour descendre';
+      hint.classList.remove('hidden');
       nearestStation = null;
       return;
     }
@@ -1822,9 +2039,9 @@
 
   function animate() {
     requestAnimationFrame(animate);
-    const dt = Math.min(clock.getDelta(), 0.05);
+    const dt = Math.min(clock.getDelta(), ecoQuality ? 0.1 : 0.05);
     const moving = started && !activePanel ? updateMovement(dt) : false;
-    updatePlayerAnimation(dt, moving);
+    updatePlayerAnimation(dt, driving ? false : moving);
     updateClouds(dt);
     updateSparks(dt);
     updateMissionVehicles(dt);
@@ -1881,7 +2098,11 @@
       }
     }
 
-    renderer.render(scene, camera);
+    const renderInterval = ecoQuality ? (activePanel || !started ? 200 : 40) : 0;
+    if (!renderInterval || now - lastRenderAt >= renderInterval) {
+      renderer.render(scene, camera);
+      lastRenderAt = now;
+    }
   }
 
   function init() {
@@ -1891,6 +2112,7 @@
     buildStations();
     buildPlayer();
     rebuildTractor();
+    applyQualitySettings();
     setupUI();
     updateHUD();
     animate();
