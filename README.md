@@ -26,12 +26,13 @@ Le profil et la sauvegarde sont locaux à cet appareil. Une connexion en ligne a
 Aucun build n’est nécessaire. Depuis la racine du dépôt :
 
 ```bash
+cd docs
 python3 -m http.server 8000
 ```
 
 Ouvre ensuite `http://localhost:8000` dans un navigateur.
 
-Tu peux aussi ouvrir `index.html` directement, mais le service worker et l’installation PWA nécessitent un serveur HTTP/HTTPS.
+Tu peux aussi ouvrir `docs/index.html` directement, mais le service worker et l’installation PWA nécessitent un serveur HTTP/HTTPS.
 
 ## Contrôles
 
@@ -63,6 +64,6 @@ Le prototype est une application web installable, pas un APK natif. Pour l’ins
 ## Technique
 
 - HTML, CSS et JavaScript sans framework de build.
-- Three.js r128 inclus localement dans `vendor/`, licence MIT dans `vendor/THREE-LICENSE.txt`.
-- Règles de jeu isolées dans `logic.js` pour permettre les tests Node.
-- PWA avec `manifest.webmanifest` et `sw.js`.
+- Three.js r128 inclus localement dans `docs/vendor/`, licence MIT dans `docs/vendor/THREE-LICENSE.txt`.
+- Règles de jeu isolées dans `docs/logic.js` pour permettre les tests Node.
+- PWA avec `docs/manifest.webmanifest` et `docs/sw.js`.

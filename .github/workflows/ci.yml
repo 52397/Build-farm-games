@@ -19,6 +19,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Vérifier les fichiers Pages
+        run: test -f docs/index.html
       - name: Tester la logique de jeu
         run: npm test
       - name: Vérifier la syntaxe
