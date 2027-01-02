@@ -57,6 +57,7 @@
       loaded.productions = saved.productions || {};
       loaded.profile = Object.assign({ name: '' }, saved.profile || {});
       loaded.branding = Object.assign(Logic.createInitialState().branding, saved.branding || {});
+      loaded.display = Object.assign(Logic.createInitialState().display, saved.display || {});
       return loaded;
     } catch (error) {
       return initial;
@@ -506,6 +507,14 @@
     renderer.setSize(width, height);
   }
 
+  function updateLandscapeButton() {
+    const button = $('landscape-btn');
+    button.querySelector('span').textContent = landscapeMode ? '📱' : '🔄';
+    button.querySelector('small').textContent = landscapeMode ? 'Vertical' : 'Horizontal';
+    button.setAttribute('aria-label', landscapeMode ? 'Revenir en mode vertical' : 'Passer en mode horizontal');
+    button.setAttribute('aria-pressed', landscapeMode ? 'true' : 'false');
+  }
+
   async function toggleLandscapeMode() {
     if (!landscapeMode) {
       try {
@@ -516,15 +525,17 @@
         showToast('Tourne ton téléphone en horizontal pour jouer en paysage');
         return;
       }
+      let orientationLocked = false;
       try {
         if (!screen.orientation || !screen.orientation.lock) throw new Error('Orientation non supportée');
         await screen.orientation.lock('landscape');
-        landscapeMode = true;
-        $('landscape-btn').textContent = '📱';
-        showToast('Mode horizontal activé');
+        orientationLocked = true;
       } catch (error) {
-        showToast('Tourne ton téléphone en horizontal pour jouer en paysage');
+        orientationLocked = false;
       }
+      landscapeMode = true;
+      updateLandscapeButton();
+      showToast(orientationLocked ? 'Mode horizontal activé' : 'Mode horizontal activé. Tourne ton téléphone si nécessaire');
       setTimeout(resizeRenderer, 300);
     } else {
       try {
@@ -534,10 +545,24 @@
         return;
       }
       landscapeMode = false;
-      $('landscape-btn').textContent = '🔄';
+      updateLandscapeButton();
       showToast('Mode vertical activé');
       setTimeout(resizeRenderer, 300);
     }
+  }
+
+  function applyDisplaySettings() {
+    if (!renderer) return;
+    const settings = state.display || Logic.createInitialState().display;
+    const mappings = {
+      none: THREE.NoToneMapping,
+      linear: THREE.LinearToneMapping,
+      reinhard: THREE.ReinhardToneMapping,
+      cineon: THREE.CineonToneMapping,
+      aces: THREE.ACESFilmicToneMapping
+    };
+    renderer.toneMapping = Object.prototype.hasOwnProperty.call(mappings, settings.toneMapping) ? mappings[settings.toneMapping] : THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = settings.toneMappingExposure;
   }
 
   function setupThree() {
@@ -548,8 +573,7 @@
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.outputEncoding = THREE.sRGBEncoding;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.15;
+    applyDisplaySettings();
     container.appendChild(renderer.domElement);
 
     scene = new THREE.Scene();
@@ -1289,16 +1313,33 @@
 
   function renderBrandPanel() {
     const branding = state.branding;
+    const display = state.display || Logic.createInitialState().display;
     const logo = pendingLogoDataUrl === null ? branding.logoDataUrl : pendingLogoDataUrl;
-    let html = '<p class="panel-intro">Crée ta marque, importe une photo de ta galerie avec ton autorisation, puis peins le logo sur la carrosserie.</p><div class="card-list">';
+    const bodyColors = ['#2a9d8f', '#e76f51', '#ffd166', '#2563eb', '#7c3aed', '#f8f9fa'];
+    const toneOptions = [
+      ['aces', 'ACES Filmic — recommandé'],
+      ['reinhard', 'Reinhard'],
+      ['cineon', 'Cineon'],
+      ['linear', 'Linéaire'],
+      ['none', 'Aucun']
+    ];
+    let html = '<p class="panel-intro">Peins ta carrosserie, crée ta marque et règle l’affichage 3D. Tout est sauvegardé sur cet appareil.</p><div class="card-list">';
+    html += '<article class="game-card" id="paint-section"><h3>🚜 Peinture de la carrosserie</h3>' +
+      '<p>Choisis une couleur ou une nuance, puis applique-la au tracteur.</p>' +
+      '<label class="field">Couleur de carrosserie<input id="body-color" type="color" value="' + branding.bodyColor + '"></label>' +
+      '<div class="paint-swatches" aria-label="Couleurs de peinture">' +
+      bodyColors.map(function (color) {
+        return '<button class="paint-swatch" type="button" data-action="paint-color" data-color="' + color + '" style="background:' + color + '" aria-label="Choisir la couleur ' + color + '"></button>';
+      }).join('') +
+      '</div><p>La peinture apparaît sur la pièce Carrosserie une fois celle-ci posée.</p>' +
+      '<div class="card-actions"><button class="action-btn" type="button" data-action="save-branding">Appliquer la peinture</button></div></article>';
     html += '<article class="game-card"><h3>👤 Profil local</h3>' +
       '<label class="field">Pseudo<input id="profile-name" maxlength="30" value="' + state.profile.name + '" placeholder="Ton pseudo"></label>' +
       '<div class="card-actions"><button class="action-btn secondary" type="button" data-action="save-profile">Sauvegarder le profil</button></div></article>';
-    html += '<article class="game-card"><h3>🎨 Logo et peinture</h3>' +
+    html += '<article class="game-card"><h3>🎨 Logo et autocollants</h3>' +
       (logo ? '<img class="logo-preview" src="' + logo + '" alt="Aperçu du logo">' : '') +
       '<label class="field">Nom du logo<input id="logo-text" maxlength="30" value="' + branding.logoText + '"></label>' +
       '<label class="field">Couleur du logo<input id="logo-color" type="color" value="' + branding.logoColor + '"></label>' +
-      '<label class="field">Couleur de carrosserie<input id="body-color" type="color" value="' + branding.bodyColor + '"></label>' +
       '<label class="field">Autocollant<select id="sticker">' +
       '<option value="none" ' + (branding.sticker === 'none' ? 'selected' : '') + '>Aucun</option>' +
       '<option value="star" ' + (branding.sticker === 'star' ? 'selected' : '') + '>Étoile</option>' +
@@ -1308,17 +1349,28 @@
       '<div class="card-actions">' +
       '<button class="action-btn secondary" type="button" data-action="choose-logo">Choisir une photo</button>' +
       '<button class="action-btn secondary" type="button" data-action="remove-logo">Retirer la photo</button>' +
-      '<button class="action-btn" type="button" data-action="save-branding">Enregistrer la marque</button>' +
+      '<button class="action-btn" type="button" data-action="save-branding">Enregistrer le logo</button>' +
       '</div><p>Le bouton Choisir une photo demande l’accès à ta galerie. L’image reste sur cet appareil.</p></article>';
+    html += '<article class="game-card"><h3>💡 Affichage 3D et tone mapping</h3>' +
+      '<p>Choisis le mode de tone mapping et ajuste la luminosité du rendu.</p>' +
+      '<label class="field">Mode de tone mapping<select id="tone-mapping">' +
+      toneOptions.map(function (option) {
+        return '<option value="' + option[0] + '" ' + (display.toneMapping === option[0] ? 'selected' : '') + '>' + option[1] + '</option>';
+      }).join('') +
+      '</select></label>' +
+      '<label class="field">Exposition <output id="tone-exposure-value">' + Number(display.toneMappingExposure).toFixed(2).replace('.', ',') + '</output>' +
+      '<input id="tone-exposure" type="range" min="0.5" max="2" step="0.05" value="' + display.toneMappingExposure + '"></label>' +
+      '<div class="card-actions"><button class="action-btn" type="button" data-action="save-display">Appliquer le tone mapping</button></div></article>';
     return html + '</div>';
   }
 
   function renderHelpPanel() {
     return '<p class="panel-intro">Objectif : bâtir ton empire agricole, du tracteur tondeuse jusqu’aux avions.</p><div class="card-list">' +
       '<article class="game-card"><h3>🎮 Se déplacer</h3><p>Utilise le joystick tactile ou ZQSD/WASD. Glisse sur l’écran 3D pour regarder autour de toi.</p></article>' +
-      '<article class="game-card"><h3>🔄 Horizontal et maillage HD</h3><p>Utilise le bouton 🔄 ou la touche L pour pivoter le jeu en mode horizontal. Les cylindres, sphères, cables et anneaux sont en maillage haute définition.</p></article>' +
+      '<article class="game-card"><h3>🔄 Mode horizontal</h3><p>Utilise le bouton Horizontal sur le côté droit ou la touche L. Si le navigateur ne verrouille pas l’orientation, tourne simplement ton téléphone.</p></article>' +
+      '<article class="game-card"><h3>💡 Tone mapping</h3><p>Ouvre Peinture ou 🎨, puis la section Affichage 3D pour choisir ACES, Reinhard, Cineon, linéaire ou aucun mode et régler l’exposition.</p></article>' +
       '<article class="game-card"><h3>🚪 Garage et livraisons</h3><p>Ouvre la porte avec le bouton 🚪 ou la touche G. Les colis et camions arrivent à l’extérieur avant d’entrer.</p></article>' +
-      '<article class="game-card"><h3>🎨 Marque</h3><p>Utilise le bouton 🎨 pour créer un profil local, importer une photo de logo, choisir les couleurs, la peinture et les autocollants.</p></article>' +
+      '<article class="game-card"><h3>🎨 Peinture et marque</h3><p>Utilise le bouton Peinture en bas pour choisir la couleur de la carrosserie. Le bouton 🎨 ouvre aussi le profil, le logo, les autocollants et le tone mapping.</p></article>' +
       '<article class="game-card"><h3>🔧 Fabriquer</h3><p>Commande chaque pièce, attends sa livraison, puis pose-la à la main. Les bras robotiques agissent avec l’automatisation.</p></article>' +
       '</div>';
   }
@@ -1385,6 +1437,11 @@
       }
       return;
     }
+    if (action === 'paint-color') {
+      const colorInput = $('body-color');
+      if (colorInput) colorInput.value = button.getAttribute('data-color');
+      return;
+    }
     if (action === 'choose-logo') {
       $('logo-file').click();
       return;
@@ -1408,6 +1465,11 @@
         pendingLogoDataUrl = null;
         applyBranding();
       }
+    } else if (action === 'save-display') {
+      result = Logic.updateDisplaySettings(state, {
+        toneMapping: $('tone-mapping').value,
+        toneMappingExposure: Number($('tone-exposure').value)
+      });
     } else if (action === 'order') result = Logic.orderPart(state, id, Date.now());
     else if (action === 'place') result = Logic.placePart(state, id);
     else if (action === 'sell') result = Logic.sellTractor(state);
@@ -1423,11 +1485,18 @@
       spawnSparks(new THREE.Vector3(0, 1.5, -6), 0xffd166);
     }
     if (action === 'upgrade-warehouse' && result.ok) buildWarehouse();
+    if (action === 'save-display' && result.ok) applyDisplaySettings();
     if (action === 'place' || action === 'sell' || action === 'buy-automation' || action === 'toggle-automation') rebuildTractor();
     saveState();
     updateHUD();
     renderPanel();
     showToast(result.message);
+  }
+
+  function handlePanelInput(event) {
+    if (event.target.id !== 'tone-exposure') return;
+    const output = $('tone-exposure-value');
+    if (output) output.textContent = Number(event.target.value).toFixed(2).replace('.', ',');
   }
 
   function handlePanelChange(event) {
@@ -1528,6 +1597,7 @@
       if (event.target === $('panel-overlay')) closePanel();
     });
     $('panel-content').addEventListener('click', handlePanelAction);
+    $('panel-content').addEventListener('input', handlePanelInput);
     $('panel-content').addEventListener('change', handlePanelChange);
     document.querySelectorAll('#action-bar button[data-panel]').forEach(function (button) {
       button.addEventListener('click', function () { openPanel(button.getAttribute('data-panel')); });
@@ -1543,6 +1613,7 @@
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(event.code)) event.preventDefault();
     });
     window.addEventListener('keyup', function (event) { keys[event.code] = false; });
+    updateLandscapeButton();
     setupJoystick();
   }
 

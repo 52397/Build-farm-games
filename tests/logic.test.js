@@ -32,6 +32,8 @@ function placeParts(state, count) {
   assert.equal(logic.canSell(state), false);
   assert.deepEqual(state.deliveries, {});
   assert.equal(state.branding.bodyColor, '#2a9d8f');
+  assert.equal(state.display.toneMapping, 'aces');
+  assert.equal(state.display.toneMappingExposure, 1.15);
   assert.equal(state.profile.name, '');
 }
 
@@ -125,6 +127,16 @@ function placeParts(state, count) {
   assert.equal(logic.startProduction(state, 'tools', 0).ok, true);
   assert.equal(logic.tickProductions(state, 7999).length, 0);
   assert.equal(logic.tickProductions(state, 8000).length, 1);
+}
+
+{
+  const state = logic.createInitialState();
+  const result = logic.updateDisplaySettings(state, { toneMapping: 'reinhard', toneMappingExposure: 1.4 });
+  assert.equal(result.ok, true);
+  assert.equal(state.display.toneMapping, 'reinhard');
+  assert.equal(state.display.toneMappingExposure, 1.4);
+  assert.equal(logic.updateDisplaySettings(state, { toneMapping: 'unknown' }).ok, false);
+  assert.equal(logic.updateDisplaySettings(state, { toneMappingExposure: 3 }).ok, false);
 }
 
 {

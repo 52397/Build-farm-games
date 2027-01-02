@@ -158,6 +158,27 @@ button {
   font-weight: 900;
 }
 
+.round-btn.landscape-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 68px;
+  border-radius: 16px;
+}
+
+.landscape-btn span {
+  font-size: 20px;
+  line-height: 1;
+}
+
+.landscape-btn small {
+  font-size: 9px;
+  line-height: 1;
+  font-weight: 800;
+}
+
 #action-bar {
   position: fixed;
   z-index: 12;
@@ -466,7 +487,42 @@ button {
 }
 
 .field input[type="color"] {
+  width: 100%;
+  height: 48px;
   padding: 3px;
+  cursor: pointer;
+}
+
+.field input[type="range"] {
+  min-height: 32px;
+  padding: 0;
+  accent-color: var(--green);
+}
+
+.field output {
+  float: right;
+  color: var(--green-dark);
+}
+
+.paint-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+  margin: 10px 0;
+}
+
+.paint-swatch {
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 3px solid white;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #b8c4bb;
+  cursor: pointer;
+}
+
+.paint-swatch:active {
+  transform: scale(0.9);
 }
 
 .logo-preview {
@@ -544,22 +600,34 @@ button {
   #side-actions {
     right: 14px;
     bottom: 14px;
-    flex-direction: row;
+    flex-direction: column;
+    gap: 6px;
   }
 
   .round-btn {
-    width: 44px;
-    height: 44px;
+    width: 40px;
+    height: 40px;
+  }
+
+  .round-btn.landscape-btn {
+    width: 56px;
+    height: 40px;
   }
 
   #action-bar {
     bottom: 8px;
+    max-width: calc(100% - 100px);
     padding: 5px;
   }
 
   #action-bar button {
-    min-width: 58px;
+    min-width: 50px;
     min-height: 46px;
+    padding: 5px;
+  }
+
+  #action-bar small {
+    font-size: 10px;
   }
 
   #station-hint {

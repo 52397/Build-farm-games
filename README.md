@@ -8,9 +8,10 @@ Prototype de jeu 3D web dans lequel on commence dans un garage, on commande les 
 - Direction artistique inspirée des tycoons Roblox : avatar blocky animé, atelier avec panneau à outils, PC et écrans néon, câbles, guirlandes, arbres et nuages.
 - Vues à la première et à la troisième personne.
 - Commandes tactiles, joystick et clavier ZQSD/WASD.
-- Interface adaptable au portrait et au paysage, avec bouton 🔄 ou touche L pour pivoter le jeu en mode horizontal.
+- Interface adaptable au portrait et au paysage, avec bouton **Horizontal** bien visible sur le côté droit ou touche L.
 - Maillages haute définition pour les cylindres, sphères, cables et anneaux.
-- Huit pièces très détaillées à commander et poser individuellement : boulons, cables, engrenages, jantes et carrosserie customisable.
+- Réglages de tone mapping ACES, Reinhard, Cineon, linéaire ou aucun, avec curseur d’exposition sauvegardé.
+- Huit pièces très détaillées à commander et poser individuellement : boulons, cables, engrenages, jantes et carrosserie peignable.
 - Bureaux et stations détaillés avec tiroirs, claviers à touches, écrans, caisse enregistreuse et accessoires d’atelier.
 - Livraisons animées : colis pour les petites pièces et camion pour les grandes pièces.
 - Vente possible après au moins six pièces posées sur huit.
@@ -18,7 +19,7 @@ Prototype de jeu 3D web dans lequel on commence dans un garage, on commande les 
 - Automatisation partielle avec bras robotiques qui attendent les livraisons puis posent les pièces une par une.
 - Filières à débloquer : outils agricoles, tracteurs routiers et avions.
 - Productions temporisées avec gains.
-- Profil local, logo texte ou photo de galerie, couleurs de peinture et autocollants.
+- Profil local, logo texte ou photo de galerie, nuances de peinture de carrosserie et autocollants.
 - Sauvegarde locale dans le navigateur.
 - Installation possible sur Android via Chrome lorsque le jeu est hébergé en HTTPS.
 
@@ -42,7 +43,9 @@ Tu peux aussi ouvrir `docs/index.html` directement, mais le service worker et l�
 - Déplacement : joystick tactile ou ZQSD/WASD/flèches.
 - Regarder autour de soi : glisser sur la scène 3D.
 - Changer de caméra : bouton 🎥 ou touche C.
-- Pivoter en mode horizontal ou vertical : bouton 🔄 ou touche L. Cette fonction utilise le plein écran et le verrouillage d’orientation du navigateur ; si elle n’est pas disponible, tourne simplement le téléphone.
+- Pivoter en mode horizontal ou vertical : bouton **Horizontal** sur le côté droit ou touche L. Cette fonction utilise le plein écran et le verrouillage d’orientation du navigateur ; si elle n’est pas disponible, tourne simplement le téléphone.
+- Peindre la carrosserie : bouton **Peinture** en bas, choisir une nuance puis **Appliquer la peinture**.
+- Régler le tone mapping : bouton **Peinture** ou 🎨, section **Affichage 3D et tone mapping**, puis **Appliquer le tone mapping**.
 - Ouvrir ou fermer la porte de garage : bouton 🚪 ou touche G.
 - Ouvrir la marque et la personnalisation : bouton 🎨 ou touche B.
 - Interaction près d’une station : touche E, ou utilisation des boutons du bas.
@@ -55,7 +58,7 @@ npm test
 npm run check
 ```
 
-Les tests couvrent les livraisons par colis et camion, la commande et la pose des pièces, le minimum de vente, les agrandissements, l’automatisation, le déblocage des filières, les productions, le profil local et la personnalisation de marque.
+Les tests couvrent les livraisons par colis et camion, la commande et la pose des pièces, le minimum de vente, les agrandissements, l’automatisation, le déblocage des filières, les productions, le profil local, la personnalisation de marque et les réglages de tone mapping.
 
 ## Installer sur un Samsung
 
