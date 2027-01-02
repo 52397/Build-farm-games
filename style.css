@@ -444,6 +444,41 @@ button {
   font-size: 12px;
 }
 
+.field {
+  display: grid;
+  gap: 5px;
+  margin: 9px 0;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.field input,
+.field select {
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 10px;
+  border: 1px solid #cbd5ce;
+  border-radius: 11px;
+  background: white;
+  color: var(--ink);
+  font: inherit;
+}
+
+.field input[type="color"] {
+  padding: 3px;
+}
+
+.logo-preview {
+  width: 104px;
+  height: 104px;
+  margin: 8px 0;
+  border: 2px solid #dce7df;
+  border-radius: 16px;
+  object-fit: cover;
+  background: #f4f7f4;
+}
+
 @media (max-width: 520px) {
   .stat {
     min-height: 30px;

@@ -14,6 +14,13 @@
   let tractorGroup;
   let warehouseGroup;
   let warehouseSize = 22;
+  let garageDoor;
+  let garageDoorOpen = false;
+  let brandSign;
+  let robotArms = [];
+  let robotAnimationUntil = 0;
+  let deliveryVisuals = {};
+  let pendingLogoDataUrl = null;
   let yaw = 0;
   let pitch = 0.12;
   let cameraMode = 'third';
@@ -39,9 +46,12 @@
       const saved = JSON.parse(raw);
       const loaded = Object.assign(initial, saved);
       loaded.inventory = Object.assign({}, saved.inventory || {});
+      loaded.deliveries = Object.assign({}, saved.deliveries || {});
       loaded.placed = Array.isArray(saved.placed) ? saved.placed.filter(function (id) { return Logic.getPart(id); }) : [];
       loaded.unlockedLines = Array.isArray(saved.unlockedLines) ? saved.unlockedLines.filter(function (id) { return Logic.getLine(id); }) : [];
       loaded.productions = saved.productions || {};
+      loaded.profile = Object.assign({ name: '' }, saved.profile || {});
+      loaded.branding = Object.assign(Logic.createInitialState().branding, saved.branding || {});
       return loaded;
     } catch (error) {
       return initial;
@@ -83,6 +93,14 @@
     return mesh;
   }
 
+  function addSphere(parent, radius, color, x, y, z) {
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(radius, 16, 12), material(color));
+    mesh.position.set(x, y, z);
+    mesh.castShadow = true;
+    parent.add(mesh);
+    return mesh;
+  }
+
   function makeLabel(text) {
     const canvas = document.createElement('canvas');
     canvas.width = 512;
@@ -104,6 +122,96 @@
     return sprite;
   }
 
+  function hexToRgba(hex, alpha) {
+    const value = hex.replace('#', '');
+    const red = parseInt(value.substring(0, 2), 16);
+    const green = parseInt(value.substring(2, 4), 16);
+    const blue = parseInt(value.substring(4, 6), 16);
+    return 'rgba(' + red + ',' + green + ',' + blue + ',' + alpha + ')';
+  }
+
+  function makeLogoTexture() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 256;
+    const context = canvas.getContext('2d');
+    const branding = state.branding;
+    const texture = new THREE.CanvasTexture(canvas);
+
+    function drawText() {
+      context.clearRect(0, 0, canvas.width, canvas.height);
+      context.fillStyle = branding.logoColor;
+      context.strokeStyle = '#ffffff';
+      context.lineWidth = 10;
+      context.font = 'bold 76px system-ui, sans-serif';
+      context.textAlign = 'center';
+      context.textBaseline = 'middle';
+      context.strokeText(branding.logoText, canvas.width / 2, canvas.height / 2);
+      context.fillText(branding.logoText, canvas.width / 2, canvas.height / 2);
+      texture.needsUpdate = true;
+    }
+
+    if (!branding.logoDataUrl) {
+      drawText();
+      return texture;
+    }
+
+    const image = new Image();
+    image.onload = function () {
+      context.clearRect(0, 0, canvas.width, canvas.height);
+      const scale = Math.min(canvas.width / image.width, canvas.height / image.height);
+      const width = image.width * scale;
+      const height = image.height * scale;
+      context.drawImage(image, (canvas.width - width) / 2, (canvas.height - height) / 2, width, height);
+      context.globalCompositeOperation = 'source-atop';
+      context.fillStyle = hexToRgba(branding.logoColor, 0.28);
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.globalCompositeOperation = 'source-over';
+      context.strokeStyle = branding.logoColor;
+      context.lineWidth = 14;
+      context.strokeRect(7, 7, canvas.width - 14, canvas.height - 14);
+      texture.needsUpdate = true;
+    };
+    image.src = branding.logoDataUrl;
+    return texture;
+  }
+
+  function makeStickerTexture() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 128;
+    const context = canvas.getContext('2d');
+    const sticker = state.branding.sticker;
+    context.clearRect(0, 0, canvas.width, canvas.height);
+    if (sticker === 'star') {
+      context.fillStyle = state.branding.logoColor;
+      context.strokeStyle = '#17221b';
+      context.lineWidth = 6;
+      context.beginPath();
+      for (let index = 0; index < 10; index += 1) {
+        const radius = index % 2 === 0 ? 52 : 24;
+        const angle = -Math.PI / 2 + index * Math.PI / 5;
+        const x = 128 + Math.cos(angle) * radius;
+        const y = 64 + Math.sin(angle) * radius;
+        if (index === 0) context.moveTo(x, y);
+        else context.lineTo(x, y);
+      }
+      context.closePath();
+      context.fill();
+      context.stroke();
+    } else if (sticker === 'stripes') {
+      context.strokeStyle = state.branding.logoColor;
+      context.lineWidth = 18;
+      for (let index = -2; index < 6; index += 1) {
+        context.beginPath();
+        context.moveTo(index * 55, 128);
+        context.lineTo(index * 55 + 90, 0);
+        context.stroke();
+      }
+    }
+    return new THREE.CanvasTexture(canvas);
+  }
+
   function setupThree() {
     const container = $('scene');
     renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -116,25 +224,22 @@
 
     scene = new THREE.Scene();
     scene.background = new THREE.Color(0x9bd7f5);
-    scene.fog = new THREE.Fog(0x9bd7f5, 28, 65);
-
-    camera = new THREE.PerspectiveCamera(60, container.clientWidth / container.clientHeight, 0.1, 120);
+    scene.fog = new THREE.Fog(0x9bd7f5, 32, 75);
+    camera = new THREE.PerspectiveCamera(60, container.clientWidth / container.clientHeight, 0.1, 140);
     clock = new THREE.Clock();
 
     const hemisphere = new THREE.HemisphereLight(0xffffff, 0x49633f, 1.05);
     scene.add(hemisphere);
-
     const sun = new THREE.DirectionalLight(0xffffff, 1.15);
     sun.position.set(10, 16, 8);
     sun.castShadow = true;
     sun.shadow.mapSize.set(1024, 1024);
-    sun.shadow.camera.left = -18;
-    sun.shadow.camera.right = 18;
-    sun.shadow.camera.top = 18;
-    sun.shadow.camera.bottom = -18;
+    sun.shadow.camera.left = -20;
+    sun.shadow.camera.right = 20;
+    sun.shadow.camera.top = 20;
+    sun.shadow.camera.bottom = -20;
     scene.add(sun);
-
-    addBox(scene, 120, 0.2, 120, 0x6a994e, 0, -0.42, 0);
+    addBox(scene, 140, 0.2, 140, 0x6a994e, 0, -0.42, 0);
 
     window.addEventListener('resize', function () {
       const width = container.clientWidth;
@@ -150,7 +255,6 @@
       lastDragY = event.clientY;
       renderer.domElement.setPointerCapture(event.pointerId);
     });
-
     renderer.domElement.addEventListener('pointermove', function (event) {
       if (event.pointerId !== dragPointer) return;
       const dx = event.clientX - lastDragX;
@@ -160,14 +264,20 @@
       yaw -= dx * 0.006;
       pitch = Math.max(-0.45, Math.min(0.85, pitch - dy * 0.004));
     });
-
     function endDrag(event) {
       if (event.pointerId === dragPointer) dragPointer = null;
     }
-
     renderer.domElement.addEventListener('pointerup', endDrag);
     renderer.domElement.addEventListener('pointercancel', endDrag);
     renderer.domElement.addEventListener('contextmenu', function (event) { event.preventDefault(); });
+  }
+
+  function makeBrandSign() {
+    const mesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(4.2, 1.7),
+      new THREE.MeshBasicMaterial({ map: makeLogoTexture(), transparent: true, side: THREE.DoubleSide })
+    );
+    return mesh;
   }
 
   function buildWarehouse() {
@@ -176,21 +286,42 @@
     scene.add(warehouseGroup);
     warehouseSize = 18 + state.warehouseLevel * 4;
     const half = warehouseSize / 2;
+    const doorWidth = 6;
+    const segmentWidth = (warehouseSize - doorWidth) / 2;
 
     addBox(warehouseGroup, warehouseSize, 0.3, warehouseSize, 0x9aa79b, 0, -0.15, 0);
     const grid = new THREE.GridHelper(warehouseSize, warehouseSize / 2, 0x637367, 0x7f8d82);
     grid.position.y = 0.015;
     warehouseGroup.add(grid);
-
     addBox(warehouseGroup, warehouseSize, 3.2, 0.3, 0xe8e2d0, 0, 1.6, -half);
-    addBox(warehouseGroup, warehouseSize, 3.2, 0.3, 0xe8e2d0, 0, 1.6, half);
     addBox(warehouseGroup, 0.3, 3.2, warehouseSize, 0xe8e2d0, -half, 1.6, 0);
     addBox(warehouseGroup, 0.3, 3.2, warehouseSize, 0xe8e2d0, half, 1.6, 0);
+    addBox(warehouseGroup, segmentWidth, 3.2, 0.3, 0xe8e2d0, -doorWidth / 2 - segmentWidth / 2, 1.6, half);
+    addBox(warehouseGroup, segmentWidth, 3.2, 0.3, 0xe8e2d0, doorWidth / 2 + segmentWidth / 2, 1.6, half);
+    addBox(warehouseGroup, doorWidth, 0.8, 0.3, 0xe8e2d0, 0, 2.8, half);
+
+    garageDoor = new THREE.Group();
+    garageDoor.position.set(0, garageDoorOpen ? 2.5 : 0, half);
+    for (let index = 0; index < 6; index += 1) {
+      addBox(garageDoor, doorWidth, 0.38, 0.14, index % 2 === 0 ? 0x6c757d : 0x495057, 0, 0.25 + index * 0.4, 0);
+    }
+    warehouseGroup.add(garageDoor);
+
+    addBox(warehouseGroup, 10, 0.05, 14, 0x495057, 0, -0.28, half + 7);
+    for (let index = 0; index < 5; index += 1) {
+      addBox(warehouseGroup, 0.18, 0.03, 1.2, 0xffd166, 0, -0.24, half + 2 + index * 2.4);
+    }
+    const deliveryLabel = makeLabel('LIVRAISONS');
+    deliveryLabel.position.set(0, 2.6, half + 5);
+    warehouseGroup.add(deliveryLabel);
+
+    brandSign = makeBrandSign();
+    brandSign.position.set(0, 3.9, half + 0.2);
+    warehouseGroup.add(brandSign);
 
     [[-half, -half], [-half, half], [half, -half], [half, half]].forEach(function (point) {
       addBox(warehouseGroup, 0.55, 3.5, 0.55, 0x6c757d, point[0], 1.75, point[1]);
     });
-
     const shelfCount = state.warehouseLevel * 2;
     for (let index = 0; index < shelfCount; index += 1) {
       const side = index % 2 === 0 ? -1 : 1;
@@ -210,13 +341,20 @@
     const sprite = makeLabel(label);
     sprite.position.set(0, 2.55, 0);
     group.add(sprite);
-    stations.push({
-      id: id,
-      panel: id,
-      position: new THREE.Vector3(x, 0, z),
-      radius: radius,
-      hint: hint
-    });
+    stations.push({ id: id, panel: id, position: new THREE.Vector3(x, 0, z), radius: radius, hint: hint });
+  }
+
+  function createRobotArm(x, side) {
+    const group = new THREE.Group();
+    group.position.set(x, 0, -6);
+    scene.add(group);
+    addCylinder(group, 0.45, 0.3, 0x495057, 0, 0.15, 0, 0);
+    const arm1 = addBox(group, 0.25, 1.8, 0.25, 0xffd166, 0, 1.1, 0);
+    arm1.rotation.z = side * 0.45;
+    const arm2 = addBox(group, 0.2, 1.4, 0.2, 0xf4a261, side * 0.6, 1.9, 0);
+    arm2.rotation.z = -side * 0.8;
+    const claw = addBox(group, 0.5, 0.15, 0.25, 0x6c757d, side * 1.0, 2.4, 0);
+    robotArms.push({ group: group, arm1: arm1, arm2: arm2, claw: claw, side: side });
   }
 
   function buildStations() {
@@ -231,14 +369,10 @@
     const assemblyLabel = makeLabel('ASSEMBLAGE');
     assemblyLabel.position.set(0, 3.4, -6);
     scene.add(assemblyLabel);
-    stations.push({
-      id: 'assembly',
-      panel: 'assembly',
-      position: new THREE.Vector3(0, 0, -6),
-      radius: 4.4,
-      hint: '🔧 Plateforme : pose chaque pièce une par une'
-    });
+    stations.push({ id: 'assembly', panel: 'assembly', position: new THREE.Vector3(0, 0, -6), radius: 4.4, hint: '🔧 Plateforme : pose chaque pièce une par une' });
 
+    createRobotArm(-3.4, -1);
+    createRobotArm(3.4, 1);
     tractorGroup = new THREE.Group();
     tractorGroup.position.set(0, 0.25, -6);
     scene.add(tractorGroup);
@@ -249,9 +383,7 @@
     player.position.set(0, 0, 5);
     scene.add(player);
     addBox(player, 0.72, 0.95, 0.42, 0x277da1, 0, 1.05, 0);
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.32, 18, 14), material(0xf1c27d));
-    head.position.set(0, 1.65, 0);
-    player.add(head);
+    addSphere(player, 0.32, 0xf1c27d, 0, 1.65, 0);
     addBox(player, 0.22, 0.65, 0.25, 0x22223b, -0.2, 0.35, 0);
     addBox(player, 0.22, 0.65, 0.25, 0x22223b, 0.2, 0.35, 0);
     addBox(player, 0.18, 0.18, 0.18, 0xf1c27d, 0, 1.65, -0.32);
@@ -260,25 +392,55 @@
     });
   }
 
+  function addWheel(parent, radius, width, x, y, z) {
+    addCylinder(parent, radius, width, 0x212529, x, y, z, Math.PI / 2);
+    addCylinder(parent, radius * 0.55, width + 0.02, 0xadb5bd, x, y, z, Math.PI / 2);
+    addCylinder(parent, radius * 0.22, width + 0.04, 0x495057, x, y, z, Math.PI / 2);
+    for (let index = 0; index < 8; index += 1) {
+      const angle = index * Math.PI / 4;
+      const tread = addBox(
+        parent,
+        width + 0.06,
+        0.08,
+        0.14,
+        0x111111,
+        x,
+        y + Math.cos(angle) * (radius + 0.01),
+        z + Math.sin(angle) * (radius + 0.01)
+      );
+      tread.rotation.x = angle;
+    }
+  }
+
   function addTractorPart(id) {
+    const branding = state.branding;
     if (id === 'chassis') {
-      addBox(tractorGroup, 2.5, 0.3, 4.1, 0x495057, 0, 0.65, 0);
+      addBox(tractorGroup, 0.25, 0.25, 4.2, 0x495057, -0.8, 0.55, 0);
+      addBox(tractorGroup, 0.25, 0.25, 4.2, 0x495057, 0.8, 0.55, 0);
+      [-1.5, 0, 1.5].forEach(function (z) {
+        addBox(tractorGroup, 1.8, 0.2, 0.25, 0x6c757d, 0, 0.55, z);
+      });
+      addBox(tractorGroup, 1.2, 0.18, 1.4, 0x343a40, 0, 0.72, 0.2);
     } else if (id === 'engine') {
-      addBox(tractorGroup, 1.25, 1.0, 1.25, 0x343a40, 0, 1.25, -1.25);
-      addCylinder(tractorGroup, 0.18, 0.8, 0x212529, 0.35, 1.95, -1.25, 0);
+      addBox(tractorGroup, 1.3, 1.0, 1.3, 0x343a40, 0, 1.25, -1.25);
+      addBox(tractorGroup, 1.1, 0.25, 1.1, 0x495057, 0, 1.85, -1.25);
+      [-0.45, -0.15, 0.15, 0.45].forEach(function (x) {
+        addCylinder(tractorGroup, 0.11, 0.35, 0xadb5bd, x, 2.05, -1.25, 0);
+      });
+      addCylinder(tractorGroup, 0.12, 0.9, 0x212529, 0.45, 2.1, -1.6, 0);
+      const fan = addCylinder(tractorGroup, 0.35, 0.15, 0x6c757d, 0, 1.3, -1.95, 0);
+      fan.rotation.x = Math.PI / 2;
     } else if (id === 'wheelsFront') {
-      addCylinder(tractorGroup, 0.48, 0.32, 0x212529, -1.15, 0.58, -1.25, Math.PI / 2);
-      addCylinder(tractorGroup, 0.48, 0.32, 0x212529, 1.15, 0.58, -1.25, Math.PI / 2);
-      addCylinder(tractorGroup, 0.2, 0.35, 0xadb5bd, -1.15, 0.58, -1.25, Math.PI / 2);
-      addCylinder(tractorGroup, 0.2, 0.35, 0xadb5bd, 1.15, 0.58, -1.25, Math.PI / 2);
+      addWheel(tractorGroup, 0.48, 0.32, -1.15, 0.58, -1.25);
+      addWheel(tractorGroup, 0.48, 0.32, 1.15, 0.58, -1.25);
     } else if (id === 'wheelsRear') {
-      addCylinder(tractorGroup, 0.72, 0.42, 0x212529, -1.25, 0.82, 1.25, Math.PI / 2);
-      addCylinder(tractorGroup, 0.72, 0.42, 0x212529, 1.25, 0.82, 1.25, Math.PI / 2);
-      addCylinder(tractorGroup, 0.3, 0.45, 0xadb5bd, -1.25, 0.82, 1.25, Math.PI / 2);
-      addCylinder(tractorGroup, 0.3, 0.45, 0xadb5bd, 1.25, 0.82, 1.25, Math.PI / 2);
+      addWheel(tractorGroup, 0.72, 0.42, -1.25, 0.82, 1.25);
+      addWheel(tractorGroup, 0.72, 0.42, 1.25, 0.82, 1.25);
     } else if (id === 'seat') {
-      addBox(tractorGroup, 0.85, 0.22, 0.85, 0x6d3b2c, 0, 1.35, 0.75);
-      addBox(tractorGroup, 0.85, 0.85, 0.2, 0x6d3b2c, 0, 1.75, 1.1);
+      addBox(tractorGroup, 0.85, 0.18, 0.85, 0x6d3b2c, 0, 1.35, 0.75);
+      addBox(tractorGroup, 0.85, 0.85, 0.18, 0x6d3b2c, 0, 1.75, 1.1);
+      addBox(tractorGroup, 0.55, 0.25, 0.18, 0x8d5a43, 0, 2.2, 1.1);
+      addBox(tractorGroup, 0.6, 0.15, 0.6, 0x343a40, 0, 1.15, 0.75);
     } else if (id === 'steering') {
       addCylinder(tractorGroup, 0.06, 0.85, 0x495057, 0, 1.65, 0.05, 0);
       const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.06, 8, 20), material(0x212529));
@@ -286,12 +448,44 @@
       wheel.rotation.x = Math.PI / 2;
       wheel.castShadow = true;
       tractorGroup.add(wheel);
+      addBox(tractorGroup, 0.65, 0.05, 0.05, 0x6c757d, 0, 2.05, 0.05);
+      addBox(tractorGroup, 0.05, 0.05, 0.65, 0x6c757d, 0, 2.05, 0.05);
+      addCylinder(tractorGroup, 0.1, 0.12, 0xffd166, 0, 2.05, 0.05, 0);
     } else if (id === 'transmission') {
       addBox(tractorGroup, 0.65, 0.45, 1.6, 0xadb5bd, 0, 0.95, 0.15);
-      addCylinder(tractorGroup, 0.15, 1.8, 0x6c757d, 0, 0.85, 0.15, Math.PI / 2);
+      const shaft = addCylinder(tractorGroup, 0.15, 1.8, 0x6c757d, 0, 0.85, 0.15, 0);
+      shaft.rotation.x = Math.PI / 2;
+      [-0.45, 0, 0.45].forEach(function (z) {
+        const gear = addCylinder(tractorGroup, 0.24, 0.16, 0xffd166, 0.42, 1.0, z + 0.15, Math.PI / 2);
+        gear.rotation.y = Math.PI / 2;
+      });
     } else if (id === 'body') {
-      addBox(tractorGroup, 1.45, 0.55, 1.9, 0x2a9d8f, 0, 1.15, -0.75);
-      addBox(tractorGroup, 2.7, 0.18, 1.2, 0x2a9d8f, 0, 1.15, 1.25);
+      addBox(tractorGroup, 1.45, 0.55, 1.9, branding.bodyColor, 0, 1.15, -0.75);
+      addBox(tractorGroup, 2.7, 0.18, 1.2, branding.bodyColor, 0, 1.15, 1.25);
+      addBox(tractorGroup, 1.1, 0.35, 0.12, 0x243b53, 0, 1.1, -1.72);
+      for (let index = 0; index < 5; index += 1) {
+        addBox(tractorGroup, 0.08, 0.28, 0.14, 0xadb5bd, -0.4 + index * 0.2, 1.1, -1.79);
+      }
+      addSphere(tractorGroup, 0.12, 0xfff3b0, -0.45, 1.25, -1.72);
+      addSphere(tractorGroup, 0.12, 0xfff3b0, 0.45, 1.25, -1.72);
+      const logo = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.0, 0.5),
+        new THREE.MeshBasicMaterial({ map: makeLogoTexture(), transparent: true, side: THREE.DoubleSide })
+      );
+      logo.position.set(0, 1.44, -0.75);
+      logo.rotation.x = -Math.PI / 2;
+      tractorGroup.add(logo);
+      if (branding.sticker !== 'none') {
+        [-1, 1].forEach(function (side) {
+          const sticker = new THREE.Mesh(
+            new THREE.PlaneGeometry(0.8, 0.4),
+            new THREE.MeshBasicMaterial({ map: makeStickerTexture(), transparent: true, side: THREE.DoubleSide })
+          );
+          sticker.position.set(side * 0.74, 1.2, -0.75);
+          sticker.rotation.y = side * Math.PI / 2;
+          tractorGroup.add(sticker);
+        });
+      }
     }
   }
 
@@ -301,11 +495,88 @@
     state.placed.forEach(addTractorPart);
   }
 
+  function applyBranding() {
+    rebuildTractor();
+    if (warehouseGroup && brandSign) {
+      warehouseGroup.remove(brandSign);
+      brandSign = makeBrandSign();
+      brandSign.position.set(0, 3.9, warehouseSize / 2 + 0.2);
+      warehouseGroup.add(brandSign);
+    }
+  }
+
+  function createDeliveryVisual(id) {
+    const part = Logic.getPart(id);
+    if (!part) return;
+    const group = new THREE.Group();
+    scene.add(group);
+    if (part.size === 'small') {
+      addBox(group, 1.2, 0.8, 1.2, 0xb08968, 0, 0.4, 0);
+      addBox(group, 1.22, 0.12, 0.25, 0xffd166, 0, 0.82, 0);
+      addBox(group, 0.25, 0.12, 1.22, 0xffd166, 0, 0.82, 0);
+    } else {
+      addBox(group, 1.8, 1.2, 1.8, 0x2a9d8f, 0, 1.0, -1.4);
+      addBox(group, 1.9, 1.4, 2.4, 0x8d6e63, 0, 1.1, 1.0);
+      addBox(group, 1.5, 0.7, 0.12, 0x243b53, 0, 1.35, -2.32);
+      addWheel(group, 0.42, 0.25, -1.0, 0.45, -1.4);
+      addWheel(group, 0.42, 0.25, 1.0, 0.45, -1.4);
+      addWheel(group, 0.42, 0.25, -1.0, 0.45, 1.4);
+      addWheel(group, 0.42, 0.25, 1.0, 0.45, 1.4);
+    }
+    const label = makeLabel(part.name);
+    label.position.set(0, part.size === 'large' ? 2.8 : 1.8, 0);
+    group.add(label);
+    deliveryVisuals[id] = group;
+  }
+
+  function removeDeliveryVisual(id) {
+    if (!deliveryVisuals[id]) return;
+    scene.remove(deliveryVisuals[id]);
+    delete deliveryVisuals[id];
+  }
+
+  function updateDeliveryVisuals(now) {
+    const half = warehouseSize / 2;
+    Object.keys(state.deliveries).forEach(function (id) {
+      const part = Logic.getPart(id);
+      const delivery = state.deliveries[id];
+      if (!part || !delivery) return;
+      if (!deliveryVisuals[id]) createDeliveryVisual(id);
+      const group = deliveryVisuals[id];
+      if (!group) return;
+      const progress = Math.max(0, Math.min(1, 1 - (delivery.endsAt - now) / part.deliveryDuration));
+      if (part.size === 'small') {
+        group.position.set(-4 + progress * 2.5, 0.05, half + 6 - progress * 7);
+      } else {
+        group.position.set(4 - progress * 4, 0, half + 8 - progress * 10);
+      }
+    });
+    Object.keys(deliveryVisuals).forEach(function (id) {
+      if (!state.deliveries[id]) removeDeliveryVisual(id);
+    });
+  }
+
+  function triggerRobotArms() {
+    robotAnimationUntil = Date.now() + 1800;
+  }
+
+  function updateRobotArms(now, dt) {
+    const active = now < robotAnimationUntil;
+    robotArms.forEach(function (arm) {
+      const target1 = arm.side * (active ? 0.45 + Math.sin(now * 0.008) * 0.35 : 0.45);
+      const target2 = -arm.side * (active ? 0.8 + Math.cos(now * 0.008) * 0.3 : 0.8);
+      arm.arm1.rotation.z += (target1 - arm.arm1.rotation.z) * Math.min(1, dt * 6);
+      arm.arm2.rotation.z += (target2 - arm.arm2.rotation.z) * Math.min(1, dt * 6);
+      arm.claw.position.y = active ? 2.4 + Math.sin(now * 0.01) * 0.25 : 2.4;
+    });
+  }
+
   function updateHUD() {
     $('hud-money').textContent = formatMoney(state.money);
     $('hud-warehouse').textContent = 'Entrepôt ' + state.warehouseLevel;
     $('hud-progress').textContent = state.placed.length + '/' + Logic.PARTS.length + ' pièces';
     $('hud-sales').textContent = state.sales + (state.sales > 1 ? ' ventes' : ' vente');
+    $('hud-profile').textContent = state.profile.name || 'Invité';
   }
 
   function showToast(message) {
@@ -322,31 +593,46 @@
       '<p><strong>' + state.placed.length + '/' + Logic.PARTS.length + ' pièces posées</strong> · Minimum ' + Logic.MIN_PARTS_TO_SELL + ' pour vendre</p>';
   }
 
+  function deliveryStatus(part) {
+    const delivery = state.deliveries[part.id];
+    if (!delivery) return '';
+    const seconds = Math.max(0, Math.ceil((delivery.endsAt - Date.now()) / 1000));
+    const vehicle = part.size === 'large' ? 'camion' : 'colis';
+    return 'Livraison par ' + vehicle + ' · <span data-delivery-time="' + part.id + '">' + seconds + ' s</span>';
+  }
+
   function renderPartsPanel() {
-    let html = '<p class="panel-intro">Chaque pièce est commandée une par une. Stock : ' + Logic.inventoryCount(state) + '/' + Logic.warehouseCapacity(state) + '.</p><div class="card-list">';
+    let html = '<p class="panel-intro">Chaque pièce est commandée une par une. Les petits articles arrivent en colis, les gros en camion.</p><div class="card-list">';
     Logic.PARTS.forEach(function (part) {
       const placed = state.placed.includes(part.id);
       const inStock = Boolean(state.inventory[part.id]);
-      const status = placed ? 'Posée sur le tracteur' : inStock ? 'En stock, à poser sur la plateforme' : 'Disponible à la commande';
+      const delivery = Boolean(state.deliveries[part.id]);
+      let status = 'Disponible à la commande';
+      if (placed) status = 'Posée sur le tracteur';
+      else if (inStock) status = 'En stock, à poser sur la plateforme';
+      else if (delivery) status = deliveryStatus(part);
       html += '<article class="game-card"><div class="card-row"><h3>' + part.emoji + ' ' + part.name + '</h3><span class="badge">' + part.cost + ' €</span></div>' +
-        '<p>' + status + '</p><div class="card-actions"><button class="action-btn" type="button" data-action="order" data-id="' + part.id + '" ' + (placed || inStock ? 'disabled' : '') + '>Commander une pièce</button></div></article>';
+        '<p>' + status + ' · ' + (part.size === 'large' ? 'livraison camion' : 'livraison colis') + '</p>' +
+        '<div class="card-actions"><button class="action-btn" type="button" data-action="order" data-id="' + part.id + '" ' + (placed || inStock || delivery ? 'disabled' : '') + '>Commander une pièce</button></div></article>';
     });
     return html + '</div>';
   }
 
   function renderAssemblyPanel() {
-    let html = '<p class="panel-intro">Pose les pièces commandées une par une sur le tracteur 3D.</p>' + progressHtml();
+    let html = '<p class="panel-intro">Pose les pièces livrées une par une sur le tracteur 3D. Les bras robotiques agissent lors de l’automatisation.</p>' + progressHtml();
     if (state.automationOwned) {
       html += '<article class="game-card"><div class="card-row"><h3>🤖 Automatisation partielle</h3><span class="badge ' + (state.automationEnabled ? '' : 'warn') + '">' + (state.automationEnabled ? 'Active' : 'Inactive') + '</span></div>' +
-        '<p>Elle commande et pose les prochaines pièces une par une, toutes les 3 secondes.</p><div class="card-actions"><button class="action-btn secondary" type="button" data-action="toggle-automation">' + (state.automationEnabled ? 'Désactiver' : 'Activer') + '</button></div></article>';
+        '<p>Elle attend les livraisons puis fait poser les pièces par les bras robotiques, une par une.</p><div class="card-actions"><button class="action-btn secondary" type="button" data-action="toggle-automation">' + (state.automationEnabled ? 'Désactiver' : 'Activer') + '</button></div></article>';
     }
     html += '<div class="card-list" style="margin-top:10px">';
     Logic.PARTS.forEach(function (part) {
       const placed = state.placed.includes(part.id);
       const inStock = Boolean(state.inventory[part.id]);
+      const delivery = Boolean(state.deliveries[part.id]);
       let status = 'Non commandée';
       if (placed) status = 'Posée ✅';
       else if (inStock) status = 'En stock';
+      else if (delivery) status = deliveryStatus(part);
       html += '<article class="game-card"><div class="card-row"><h3>' + part.emoji + ' ' + part.name + '</h3><span class="badge ' + (placed ? '' : 'warn') + '">' + status + '</span></div>' +
         '<div class="card-actions"><button class="action-btn" type="button" data-action="place" data-id="' + part.id + '" ' + (!inStock || placed ? 'disabled' : '') + '>Poser une pièce</button></div></article>';
     });
@@ -356,7 +642,7 @@
   function renderSalesPanel() {
     const placedNames = state.placed.map(function (id) { return Logic.getPart(id).name; }).join(', ') || 'Aucune pièce posée';
     const disabled = Logic.canSell(state) ? '' : 'disabled';
-    return '<p class="panel-intro">Vends ton tracteur pour gagner de l’argent et débloquer de nouveaux projets.</p>' +
+    return '<p class="panel-intro">Vends ton tracteur personnalisé pour gagner de l’argent et débloquer de nouveaux projets.</p>' +
       progressHtml() +
       '<article class="game-card"><h3>🚜 Tracteur en construction</h3><p>' + placedNames + '</p>' +
       '<p><strong>Prix de vente : ' + formatMoney(Logic.sellReward(state)) + '</strong></p>' +
@@ -375,17 +661,15 @@
         '<div class="card-actions"><button class="action-btn" type="button" data-action="upgrade-warehouse">Agrandir l’entrepôt</button></div>';
     }
     html += '</article>';
-
     html += '<article class="game-card"><div class="card-row"><h3>🤖 Automatisation partielle</h3><span class="badge">' + (state.automationOwned ? 'Possédée' : Logic.AUTOMATION_COST + ' €') + '</span></div>';
     if (!state.automationOwned) {
-      html += '<p>Nécessite un entrepôt niveau 2. Commande et pose les pièces automatiquement, une par une.</p>' +
+      html += '<p>Nécessite un entrepôt niveau 2. Les bras robotiques commandent et posent les pièces une par une.</p>' +
         '<div class="card-actions"><button class="action-btn" type="button" data-action="buy-automation">Acheter l’automatisation</button></div>';
     } else {
       html += '<p>' + (state.automationEnabled ? 'Activée : la production avance toute seule.' : 'Inactive.') + '</p>' +
         '<div class="card-actions"><button class="action-btn secondary" type="button" data-action="toggle-automation">' + (state.automationEnabled ? 'Désactiver' : 'Activer') + '</button></div>';
     }
     html += '</article>';
-
     Logic.PRODUCT_LINES.forEach(function (line) {
       const unlocked = state.unlockedLines.includes(line.id);
       const production = state.productions[line.id];
@@ -404,29 +688,62 @@
       }
       html += '</article>';
     });
-
     html += '<article class="game-card"><h3>⚠️ Réinitialiser</h3><p>Efface la sauvegarde locale et recommence depuis le garage.</p><div class="card-actions"><button class="action-btn warning" type="button" data-action="reset">Réinitialiser la partie</button></div></article>';
+    return html + '</div>';
+  }
+
+  function renderBrandPanel() {
+    const branding = state.branding;
+    const logo = pendingLogoDataUrl === null ? branding.logoDataUrl : pendingLogoDataUrl;
+    let html = '<p class="panel-intro">Crée ta marque, importe une photo de ta galerie avec ton autorisation, puis peins le logo sur la carrosserie.</p><div class="card-list">';
+    html += '<article class="game-card"><h3>👤 Profil local</h3>' +
+      '<label class="field">Pseudo<input id="profile-name" maxlength="30" value="' + state.profile.name + '" placeholder="Ton pseudo"></label>' +
+      '<div class="card-actions"><button class="action-btn secondary" type="button" data-action="save-profile">Sauvegarder le profil</button></div></article>';
+    html += '<article class="game-card"><h3>🎨 Logo et peinture</h3>' +
+      (logo ? '<img class="logo-preview" src="' + logo + '" alt="Aperçu du logo">' : '') +
+      '<label class="field">Nom du logo<input id="logo-text" maxlength="30" value="' + branding.logoText + '"></label>' +
+      '<label class="field">Couleur du logo<input id="logo-color" type="color" value="' + branding.logoColor + '"></label>' +
+      '<label class="field">Couleur de carrosserie<input id="body-color" type="color" value="' + branding.bodyColor + '"></label>' +
+      '<label class="field">Autocollant<select id="sticker">' +
+      '<option value="none" ' + (branding.sticker === 'none' ? 'selected' : '') + '>Aucun</option>' +
+      '<option value="star" ' + (branding.sticker === 'star' ? 'selected' : '') + '>Étoile</option>' +
+      '<option value="stripes" ' + (branding.sticker === 'stripes' ? 'selected' : '') + '>Rayures</option>' +
+      '</select></label>' +
+      '<input id="logo-file" type="file" accept="image/*" class="hidden">' +
+      '<div class="card-actions">' +
+      '<button class="action-btn secondary" type="button" data-action="choose-logo">Choisir une photo</button>' +
+      '<button class="action-btn secondary" type="button" data-action="remove-logo">Retirer la photo</button>' +
+      '<button class="action-btn" type="button" data-action="save-branding">Enregistrer la marque</button>' +
+      '</div><p>Le bouton Choisir une photo demande l’accès à ta galerie. L’image reste sur cet appareil.</p></article>';
     return html + '</div>';
   }
 
   function renderHelpPanel() {
     return '<p class="panel-intro">Objectif : bâtir ton empire agricole, du tracteur tondeuse jusqu’aux avions.</p><div class="card-list">' +
-      '<article class="game-card"><h3>🎮 Se déplacer</h3><p>Utilise le joystick tactile ou les touches ZQSD/WASD. Glisse sur l’écran 3D pour regarder autour de toi.</p></article>' +
-      '<article class="game-card"><h3>🎥 Changer de vue</h3><p>Utilise le bouton 🎥 ou la touche C pour passer en 1re ou 3e personne. Le jeu s’adapte au portrait et au paysage.</p></article>' +
-      '<article class="game-card"><h3>🔧 Fabriquer</h3><p>Ouvre Pièces pour commander une pièce, puis Assembler pour la poser une par une. Pose au moins 6 pièces sur 8 avant de vendre.</p></article>' +
-      '<article class="game-card"><h3>🏭 Développer</h3><p>Vends des tracteurs, agrandis ton entrepôt, achète l’automatisation puis débloque les outils agricoles, les tracteurs routiers et les avions.</p></article>' +
+      '<article class="game-card"><h3>🎮 Se déplacer</h3><p>Utilise le joystick tactile ou ZQSD/WASD. Glisse sur l’écran 3D pour regarder autour de toi.</p></article>' +
+      '<article class="game-card"><h3>🚪 Garage et livraisons</h3><p>Ouvre la porte avec le bouton 🚪 ou la touche G. Les colis et camions arrivent à l’extérieur avant d’entrer.</p></article>' +
+      '<article class="game-card"><h3>🎨 Marque</h3><p>Utilise le bouton 🎨 pour créer un profil local, importer une photo de logo, choisir les couleurs, la peinture et les autocollants.</p></article>' +
+      '<article class="game-card"><h3>🔧 Fabriquer</h3><p>Commande chaque pièce, attends sa livraison, puis pose-la à la main. Les bras robotiques agissent avec l’automatisation.</p></article>' +
       '</div>';
   }
 
   function renderPanel() {
     if (!activePanel) return;
-    const titles = { parts: '📦 Commander des pièces', assembly: '🔧 Assembler le tracteur', sales: '💰 Vendre', management: '🏭 Gérer l’entreprise', help: '❓ Comment jouer' };
+    const titles = {
+      parts: '📦 Commander des pièces',
+      assembly: '🔧 Assembler le tracteur',
+      sales: '💰 Vendre',
+      management: '🏭 Gérer l’entreprise',
+      brand: '🎨 Marque & personnalisation',
+      help: '❓ Comment jouer'
+    };
     $('panel-title').textContent = titles[activePanel] || 'Jeu';
     const renderers = {
       parts: renderPartsPanel,
       assembly: renderAssemblyPanel,
       sales: renderSalesPanel,
       management: renderManagementPanel,
+      brand: renderBrandPanel,
       help: renderHelpPanel
     };
     $('panel-content').innerHTML = (renderers[activePanel] || renderHelpPanel)();
@@ -450,6 +767,14 @@
     });
   }
 
+  function updateDeliveryTimes() {
+    document.querySelectorAll('[data-delivery-time]').forEach(function (element) {
+      const id = element.getAttribute('data-delivery-time');
+      const delivery = state.deliveries[id];
+      if (delivery) element.textContent = Math.max(0, Math.ceil((delivery.endsAt - Date.now()) / 1000)) + ' s';
+    });
+  }
+
   function handlePanelAction(event) {
     const button = event.target.closest('button[data-action]');
     if (!button) return;
@@ -464,8 +789,30 @@
       }
       return;
     }
-
-    if (action === 'order') result = Logic.orderPart(state, id);
+    if (action === 'choose-logo') {
+      $('logo-file').click();
+      return;
+    }
+    if (action === 'remove-logo') {
+      pendingLogoDataUrl = '';
+      renderPanel();
+      return;
+    }
+    if (action === 'save-profile') {
+      result = Logic.setProfileName(state, $('profile-name').value);
+    } else if (action === 'save-branding') {
+      result = Logic.updateBranding(state, {
+        logoDataUrl: pendingLogoDataUrl === null ? state.branding.logoDataUrl : pendingLogoDataUrl,
+        logoText: $('logo-text').value,
+        logoColor: $('logo-color').value,
+        bodyColor: $('body-color').value,
+        sticker: $('sticker').value
+      });
+      if (result.ok) {
+        pendingLogoDataUrl = null;
+        applyBranding();
+      }
+    } else if (action === 'order') result = Logic.orderPart(state, id, Date.now());
     else if (action === 'place') result = Logic.placePart(state, id);
     else if (action === 'sell') result = Logic.sellTractor(state);
     else if (action === 'upgrade-warehouse') result = Logic.upgradeWarehouse(state);
@@ -475,6 +822,7 @@
     else if (action === 'produce-line') result = Logic.startProduction(state, id, Date.now());
     else return;
 
+    if (action === 'order' && result.ok) garageDoorOpen = true;
     if (action === 'upgrade-warehouse' && result.ok) buildWarehouse();
     if (action === 'place' || action === 'sell' || action === 'buy-automation' || action === 'toggle-automation') rebuildTractor();
     saveState();
@@ -483,16 +831,52 @@
     showToast(result.message);
   }
 
+  function handlePanelChange(event) {
+    if (event.target.id !== 'logo-file') return;
+    const file = event.target.files && event.target.files[0];
+    if (!file) return;
+    if (file.size > 10 * 1024 * 1024) {
+      showToast('Photo trop lourde. Choisis une image de 10 Mo maximum.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = function () {
+      const image = new Image();
+      image.onload = function () {
+        const size = 256;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const context = canvas.getContext('2d');
+        context.fillStyle = '#ffffff';
+        context.fillRect(0, 0, size, size);
+        const scale = Math.max(size / image.width, size / image.height);
+        const width = image.width * scale;
+        const height = image.height * scale;
+        context.drawImage(image, (size - width) / 2, (size - height) / 2, width, height);
+        pendingLogoDataUrl = canvas.toDataURL('image/jpeg', 0.85);
+        renderPanel();
+        showToast('Photo chargée. Enregistre la marque pour l’appliquer.');
+      };
+      image.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  }
+
   function toggleCamera() {
     cameraMode = cameraMode === 'third' ? 'first' : 'third';
     $('camera-indicator').innerHTML = cameraMode === 'first' ? '1<sup>re</sup> personne' : '3<sup>e</sup> personne';
     showToast(cameraMode === 'first' ? 'Vue à la 1re personne' : 'Vue à la 3e personne');
   }
 
+  function toggleDoor() {
+    garageDoorOpen = !garageDoorOpen;
+    showToast(garageDoorOpen ? 'Porte de garage ouverte' : 'Porte de garage fermée');
+  }
+
   function setupJoystick() {
     const joystick = $('joystick');
     const knob = $('joystick-knob');
-
     function updateJoystick(event) {
       const rect = joystick.getBoundingClientRect();
       const centerX = rect.left + rect.width / 2;
@@ -509,18 +893,15 @@
       joystickVector.x = dx / max;
       joystickVector.y = -dy / max;
     }
-
     joystick.addEventListener('pointerdown', function (event) {
       joystickPointer = event.pointerId;
       joystick.setPointerCapture(event.pointerId);
       updateJoystick(event);
       event.preventDefault();
     });
-
     joystick.addEventListener('pointermove', function (event) {
       if (event.pointerId === joystickPointer) updateJoystick(event);
     });
-
     function endJoystick(event) {
       if (event.pointerId !== joystickPointer) return;
       joystickPointer = null;
@@ -528,7 +909,6 @@
       joystickVector.y = 0;
       knob.style.transform = 'translate(-50%, -50%)';
     }
-
     joystick.addEventListener('pointerup', endJoystick);
     joystick.addEventListener('pointercancel', endJoystick);
   }
@@ -537,22 +917,26 @@
     $('start-btn').addEventListener('click', function () {
       $('start-overlay').classList.add('hidden');
       started = true;
-      showToast('Commence par commander une pièce dans 📦 Pièces.');
+      showToast('Commence par 🎨 ta marque, puis commande une pièce.');
     });
     $('help-btn').addEventListener('click', function () { openPanel('help'); });
     $('camera-btn').addEventListener('click', toggleCamera);
+    $('door-btn').addEventListener('click', toggleDoor);
+    $('brand-btn').addEventListener('click', function () { openPanel('brand'); });
     $('panel-close').addEventListener('click', closePanel);
     $('panel-overlay').addEventListener('click', function (event) {
       if (event.target === $('panel-overlay')) closePanel();
     });
     $('panel-content').addEventListener('click', handlePanelAction);
+    $('panel-content').addEventListener('change', handlePanelChange);
     document.querySelectorAll('#action-bar button[data-panel]').forEach(function (button) {
       button.addEventListener('click', function () { openPanel(button.getAttribute('data-panel')); });
     });
-
     window.addEventListener('keydown', function (event) {
       keys[event.code] = true;
       if (event.code === 'KeyC') toggleCamera();
+      if (event.code === 'KeyG') toggleDoor();
+      if (event.code === 'KeyB') openPanel('brand');
       if (event.code === 'Escape') closePanel();
       if (event.code === 'KeyE' && nearestStation && !activePanel) openPanel(nearestStation.panel);
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(event.code)) event.preventDefault();
@@ -576,7 +960,6 @@
       strafe /= length;
     }
     if (length < 0.05) return;
-
     const forwardVector = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
     const rightVector = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
     const movement = forwardVector.multiplyScalar(forward).add(rightVector.multiplyScalar(strafe));
@@ -646,25 +1029,47 @@
     const now = Date.now();
     if (now - lastTickAt > 500) {
       lastTickAt = now;
+      const delivered = Logic.tickDeliveries(state, now);
+      if (delivered.length) {
+        delivered.forEach(function (part) {
+          removeDeliveryVisual(part.id);
+          showToast((part.size === 'large' ? '🚚' : '📦') + ' Livraison arrivée : ' + part.name);
+        });
+        saveState();
+        updateHUD();
+        if (activePanel && activePanel !== 'brand') renderPanel();
+      }
       const completed = Logic.tickProductions(state, now);
       if (completed.length) {
         completed.forEach(function (item) { showToast(item.line.emoji + ' ' + item.line.name + ' vendu ! +' + formatMoney(item.reward)); });
         saveState();
         updateHUD();
-        if (activePanel) renderPanel();
+        if (activePanel && activePanel !== 'brand') renderPanel();
       }
       updateProductionTimes();
+      updateDeliveryTimes();
     }
+
+    updateDeliveryVisuals(now);
+    if (garageDoor) {
+      if (Object.keys(state.deliveries).length) garageDoorOpen = true;
+      const target = garageDoorOpen ? 2.5 : 0;
+      garageDoor.position.y += (target - garageDoor.position.y) * Math.min(1, dt * 4);
+    }
+    updateRobotArms(now, dt);
 
     if (started && state.automationOwned && state.automationEnabled && now - lastAutomationAt > 3000) {
       lastAutomationAt = now;
-      const result = Logic.automationStep(state);
+      const before = state.placed.length;
+      const result = Logic.automationStep(state, now);
       if (result.ok) {
+        if (state.placed.length > before) triggerRobotArms();
+        garageDoorOpen = true;
         saveState();
         updateHUD();
         rebuildTractor();
         showToast('🤖 ' + result.message);
-        if (activePanel) renderPanel();
+        if (activePanel && activePanel !== 'brand') renderPanel();
       }
     }
 

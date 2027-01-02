@@ -6,14 +6,14 @@
   }
 })(typeof self !== 'undefined' ? self : this, function () {
   const PARTS = [
-    { id: 'chassis', name: 'Châssis', cost: 150, emoji: '🧱' },
-    { id: 'engine', name: 'Moteur', cost: 250, emoji: '⚙️' },
-    { id: 'wheelsFront', name: 'Roues avant', cost: 80, emoji: '🛞' },
-    { id: 'wheelsRear', name: 'Roues arrière', cost: 100, emoji: '🛞' },
-    { id: 'seat', name: 'Siège', cost: 70, emoji: '💺' },
-    { id: 'steering', name: 'Volant', cost: 50, emoji: '🎡' },
-    { id: 'transmission', name: 'Transmission', cost: 180, emoji: '🔩' },
-    { id: 'body', name: 'Carrosserie', cost: 120, emoji: '🚜' }
+    { id: 'chassis', name: 'Châssis', cost: 150, emoji: '🧱', size: 'large', deliveryDuration: 8000 },
+    { id: 'engine', name: 'Moteur', cost: 250, emoji: '⚙️', size: 'large', deliveryDuration: 8000 },
+    { id: 'wheelsFront', name: 'Roues avant', cost: 80, emoji: '🛞', size: 'large', deliveryDuration: 6000 },
+    { id: 'wheelsRear', name: 'Roues arrière', cost: 100, emoji: '🛞', size: 'large', deliveryDuration: 6000 },
+    { id: 'seat', name: 'Siège', cost: 70, emoji: '💺', size: 'small', deliveryDuration: 4000 },
+    { id: 'steering', name: 'Volant', cost: 50, emoji: '🎡', size: 'small', deliveryDuration: 3000 },
+    { id: 'transmission', name: 'Transmission', cost: 180, emoji: '🔩', size: 'small', deliveryDuration: 4000 },
+    { id: 'body', name: 'Carrosserie', cost: 120, emoji: '🚜', size: 'large', deliveryDuration: 8000 }
   ];
 
   const PRODUCT_LINES = [
@@ -57,19 +57,29 @@
 
   const MIN_PARTS_TO_SELL = 6;
   const AUTOMATION_COST = 2500;
+  const STICKERS = ['none', 'star', 'stripes'];
 
   function createInitialState() {
     return {
       money: 1500,
       warehouseLevel: 1,
       inventory: {},
+      deliveries: {},
       placed: [],
       sales: 0,
       automationOwned: false,
       automationEnabled: false,
       unlockedLines: [],
       productions: {},
-      totalEarned: 0
+      totalEarned: 0,
+      profile: { name: '' },
+      branding: {
+        logoDataUrl: '',
+        logoText: 'FERME 3D',
+        logoColor: '#ffd166',
+        bodyColor: '#2a9d8f',
+        sticker: 'none'
+      }
     };
   }
 
@@ -111,24 +121,51 @@
     return state.placed.length >= MIN_PARTS_TO_SELL;
   }
 
-  function orderPart(state, id) {
+  function orderPart(state, id, now) {
     const part = getPart(id);
     if (!part) return { ok: false, message: 'Pièce inconnue.' };
     if (state.placed.includes(id)) return { ok: false, message: part.name + ' est déjà posée.' };
     if ((state.inventory[id] || 0) > 0) return { ok: false, message: part.name + ' est déjà en stock.' };
+    if (state.deliveries[id]) return { ok: false, message: 'La livraison de ' + part.name + ' est en cours.' };
     if (inventoryCount(state) >= warehouseCapacity(state)) {
       return { ok: false, message: 'Entrepôt plein. Agrandis-le ou pose des pièces.' };
     }
     if (state.money < part.cost) return { ok: false, message: 'Argent insuffisant pour ' + part.name + '.' };
+    const timestamp = typeof now === 'number' ? now : Date.now();
     state.money -= part.cost;
+    state.deliveries[id] = {
+      endsAt: timestamp + part.deliveryDuration,
+      size: part.size
+    };
+    const vehicle = part.size === 'large' ? 'camion' : 'colis';
+    return { ok: true, message: part.name + ' commandée une par une. Livraison par ' + vehicle + '.' };
+  }
+
+  function receiveDelivery(state, id) {
+    const part = getPart(id);
+    const delivery = state.deliveries[id];
+    if (!part || !delivery) return null;
     state.inventory[id] = 1;
-    return { ok: true, message: 'Pièce ' + part.name + ' commandée une par une.' };
+    delete state.deliveries[id];
+    return part;
+  }
+
+  function tickDeliveries(state, now) {
+    const delivered = [];
+    Object.keys(state.deliveries).forEach(function (id) {
+      const delivery = state.deliveries[id];
+      if (delivery && delivery.endsAt <= now) {
+        const part = receiveDelivery(state, id);
+        if (part) delivered.push(part);
+      }
+    });
+    return delivered;
   }
 
   function placePart(state, id) {
     const part = getPart(id);
     if (!part) return { ok: false, message: 'Pièce inconnue.' };
-    if (!state.inventory[id]) return { ok: false, message: 'Commande d’abord ' + part.name + '.' };
+    if (!state.inventory[id]) return { ok: false, message: 'Attends la livraison de ' + part.name + '.' };
     if (state.placed.includes(id)) return { ok: false, message: part.name + ' est déjà posée.' };
     state.inventory[id] -= 1;
     if (state.inventory[id] === 0) delete state.inventory[id];
@@ -237,19 +274,45 @@
     return completed;
   }
 
-  function automationStep(state) {
+  function automationStep(state, now) {
     if (!state.automationOwned || !state.automationEnabled) {
       return { ok: false, message: 'Automatisation inactive.' };
     }
     const next = PARTS.find(function (part) { return !state.placed.includes(part.id); });
     if (!next) return { ok: false, message: 'Tracteur complet.' };
+    if (state.deliveries[next.id]) return { ok: false, message: 'Livraison en cours.' };
     if (state.inventory[next.id]) return placePart(state, next.id);
-    return orderPart(state, next.id);
+    return orderPart(state, next.id, now);
+  }
+
+  function isHexColor(value) {
+    return typeof value === 'string' && /^#[0-9a-fA-F]{6}$/.test(value);
+  }
+
+  function updateBranding(state, branding) {
+    const current = state.branding || createInitialState().branding;
+    const next = Object.assign({}, current, branding || {});
+    if (next.logoDataUrl && (typeof next.logoDataUrl !== 'string' || !next.logoDataUrl.startsWith('data:image/') || next.logoDataUrl.length > 2500000)) {
+      return { ok: false, message: 'Image de logo invalide ou trop lourde.' };
+    }
+    next.logoText = String(next.logoText || '').trim().slice(0, 30) || 'FERME 3D';
+    if (!isHexColor(next.logoColor)) return { ok: false, message: 'Couleur du logo invalide.' };
+    if (!isHexColor(next.bodyColor)) return { ok: false, message: 'Couleur de carrosserie invalide.' };
+    if (!STICKERS.includes(next.sticker)) return { ok: false, message: 'Autocollant inconnu.' };
+    state.branding = next;
+    return { ok: true, message: 'Marque personnalisée et sauvegardée.' };
+  }
+
+  function setProfileName(state, name) {
+    const clean = String(name || '').trim().slice(0, 30);
+    state.profile = { name: clean };
+    return { ok: true, message: clean ? 'Profil local sauvegardé : ' + clean : 'Profil local effacé.' };
   }
 
   return {
     PARTS: PARTS,
     PRODUCT_LINES: PRODUCT_LINES,
+    STICKERS: STICKERS,
     MIN_PARTS_TO_SELL: MIN_PARTS_TO_SELL,
     AUTOMATION_COST: AUTOMATION_COST,
     createInitialState: createInitialState,
@@ -262,6 +325,8 @@
     sellReward: sellReward,
     canSell: canSell,
     orderPart: orderPart,
+    receiveDelivery: receiveDelivery,
+    tickDeliveries: tickDeliveries,
     placePart: placePart,
     sellTractor: sellTractor,
     upgradeWarehouse: upgradeWarehouse,
@@ -272,6 +337,8 @@
     unlockProductLine: unlockProductLine,
     startProduction: startProduction,
     tickProductions: tickProductions,
-    automationStep: automationStep
+    automationStep: automationStep,
+    updateBranding: updateBranding,
+    setProfileName: setProfileName
   };
 });

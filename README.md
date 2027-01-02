@@ -4,18 +4,22 @@ Prototype de jeu 3D web dans lequel on commence dans un garage, on commande les 
 
 ## Fonctionnalités du prototype
 
-- Monde 3D avec garage, stations, entrepôt et tracteur en construction.
+- Monde 3D avec garage, porte ouvrable, zone de livraisons extérieure, stations, entrepôt et tracteur en construction.
 - Vues à la première et à la troisième personne.
 - Commandes tactiles, joystick et clavier ZQSD/WASD.
 - Interface adaptable au portrait et au paysage.
-- Huit pièces à commander et poser individuellement.
+- Huit pièces détaillées à commander et poser individuellement.
+- Livraisons animées : colis pour les petites pièces et camion pour les grandes pièces.
 - Vente possible après au moins six pièces posées sur huit.
 - Argent, ventes, entrepôts de plus en plus grands et capacité de stock.
-- Automatisation partielle qui commande et pose les pièces une par une.
+- Automatisation partielle avec bras robotiques qui attendent les livraisons puis posent les pièces une par une.
 - Filières à débloquer : outils agricoles, tracteurs routiers et avions.
 - Productions temporisées avec gains.
+- Profil local, logo texte ou photo de galerie, couleurs de peinture et autocollants.
 - Sauvegarde locale dans le navigateur.
 - Installation possible sur Android via Chrome lorsque le jeu est hébergé en HTTPS.
+
+Le profil et la sauvegarde sont locaux à cet appareil. Une connexion en ligne avec compte et sauvegarde cloud nécessiterait un serveur.
 
 ## Lancer en local
 
@@ -34,6 +38,8 @@ Tu peux aussi ouvrir `index.html` directement, mais le service worker et l’ins
 - Déplacement : joystick tactile ou ZQSD/WASD/flèches.
 - Regarder autour de soi : glisser sur la scène 3D.
 - Changer de caméra : bouton 🎥 ou touche C.
+- Ouvrir ou fermer la porte de garage : bouton 🚪 ou touche G.
+- Ouvrir la marque et la personnalisation : bouton 🎨 ou touche B.
 - Interaction près d’une station : touche E, ou utilisation des boutons du bas.
 - Fermer un panneau : bouton ✕ ou touche Échap.
 
@@ -44,7 +50,7 @@ npm test
 npm run check
 ```
 
-Les tests couvrent la commande et la pose des pièces, le minimum de vente, les agrandissements, l’automatisation, le déblocage des filières et les productions.
+Les tests couvrent les livraisons par colis et camion, la commande et la pose des pièces, le minimum de vente, les agrandissements, l’automatisation, le déblocage des filières, les productions, le profil local et la personnalisation de marque.
 
 ## Installer sur un Samsung
 

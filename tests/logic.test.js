@@ -7,10 +7,21 @@ function stateWithMoney(money) {
   return state;
 }
 
+function orderAndDeliver(state, id, now) {
+  const part = logic.getPart(id);
+  assert.equal(logic.orderPart(state, id, now).ok, true);
+  assert.equal(state.inventory[id], undefined);
+  assert.equal(logic.tickDeliveries(state, now + part.deliveryDuration - 1).length, 0);
+  assert.equal(logic.tickDeliveries(state, now + part.deliveryDuration).length, 1);
+  assert.equal(state.inventory[id], 1);
+}
+
 function placeParts(state, count) {
+  let now = 0;
   logic.PARTS.slice(0, count).forEach(function (part) {
-    assert.equal(logic.orderPart(state, part.id).ok, true);
+    orderAndDeliver(state, part.id, now);
     assert.equal(logic.placePart(state, part.id).ok, true);
+    now += part.deliveryDuration + 1;
   });
 }
 
@@ -19,15 +30,23 @@ function placeParts(state, count) {
   assert.equal(state.money, 1500);
   assert.equal(logic.inventoryCount(state), 0);
   assert.equal(logic.canSell(state), false);
+  assert.deepEqual(state.deliveries, {});
+  assert.equal(state.branding.bodyColor, '#2a9d8f');
+  assert.equal(state.profile.name, '');
 }
 
 {
   const state = logic.createInitialState();
-  const result = logic.orderPart(state, 'chassis');
-  assert.equal(result.ok, true);
+  assert.equal(logic.orderPart(state, 'chassis', 0).ok, true);
   assert.equal(state.money, 1350);
+  assert.equal(state.deliveries.chassis.size, 'large');
+  assert.equal(state.inventory.chassis, undefined);
+  assert.equal(logic.orderPart(state, 'chassis', 1).ok, false);
+  assert.equal(logic.tickDeliveries(state, 7999).length, 0);
+  const delivered = logic.tickDeliveries(state, 8000);
+  assert.equal(delivered.length, 1);
+  assert.equal(delivered[0].id, 'chassis');
   assert.equal(state.inventory.chassis, 1);
-  assert.equal(logic.orderPart(state, 'chassis').ok, false);
   assert.equal(logic.placePart(state, 'chassis').ok, true);
   assert.deepEqual(state.placed, ['chassis']);
   assert.equal(logic.inventoryCount(state), 0);
@@ -35,10 +54,17 @@ function placeParts(state, count) {
 
 {
   const state = logic.createInitialState();
+  logic.orderPart(state, 'steering', 0);
+  assert.equal(state.deliveries.steering.size, 'small');
+  assert.equal(logic.tickDeliveries(state, 3000)[0].id, 'steering');
+}
+
+{
+  const state = logic.createInitialState();
   placeParts(state, 5);
   assert.equal(logic.canSell(state), false);
   assert.equal(logic.sellTractor(state).ok, false);
-  assert.equal(logic.orderPart(state, 'steering').ok, true);
+  orderAndDeliver(state, 'steering', 10000);
   assert.equal(logic.placePart(state, 'steering').ok, true);
   assert.equal(logic.canSell(state), true);
   const moneyBeforeSale = state.money;
@@ -66,9 +92,11 @@ function placeParts(state, count) {
   assert.equal(logic.buyAutomation(state).ok, true);
   assert.equal(state.automationOwned, true);
   assert.equal(state.automationEnabled, true);
-  assert.equal(logic.automationStep(state).ok, true);
-  assert.equal(state.inventory.chassis, 1);
-  assert.equal(logic.automationStep(state).ok, true);
+  assert.equal(logic.automationStep(state, 0).ok, true);
+  assert.equal(state.deliveries.chassis.size, 'large');
+  assert.equal(logic.automationStep(state, 1).ok, false);
+  logic.tickDeliveries(state, 8000);
+  assert.equal(logic.automationStep(state, 8001).ok, true);
   assert.deepEqual(state.placed, ['chassis']);
 }
 
@@ -97,6 +125,23 @@ function placeParts(state, count) {
   assert.equal(logic.startProduction(state, 'tools', 0).ok, true);
   assert.equal(logic.tickProductions(state, 7999).length, 0);
   assert.equal(logic.tickProductions(state, 8000).length, 1);
+}
+
+{
+  const state = logic.createInitialState();
+  const result = logic.updateBranding(state, {
+    logoDataUrl: 'data:image/png;base64,abc',
+    logoText: 'Ma Ferme',
+    logoColor: '#112233',
+    bodyColor: '#445566',
+    sticker: 'star'
+  });
+  assert.equal(result.ok, true);
+  assert.equal(state.branding.logoText, 'Ma Ferme');
+  assert.equal(state.branding.sticker, 'star');
+  assert.equal(logic.updateBranding(state, { bodyColor: 'red' }).ok, false);
+  assert.equal(logic.setProfileName(state, '  Pilote  ').ok, true);
+  assert.equal(state.profile.name, 'Pilote');
 }
 
 console.log('Tous les tests de logique sont passés.');
