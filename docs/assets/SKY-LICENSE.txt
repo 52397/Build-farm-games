@@ -1,0 +1,11 @@
+HDRI : Kloofendal 48d Partly Cloudy ( Pure Sky ), 1k
+Source : https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky
+Auteur : Poly Haven
+Licence : CC0 1.0 Universal (domaine public)
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Fichier local : kloofendal_partly_cloudy_1k.hdr
+Téléchargé depuis : https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/kloofendal_48d_partly_cloudy_puresky_1k.hdr
+
+RGBELoader.js : exemple Three.js r128, licence MIT de Three.js.
+https://github.com/mrdoob/three.js/blob/r128/examples/js/loaders/RGBELoader.js

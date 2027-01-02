@@ -1,0 +1,10 @@
+{
+  "name": "ferme-3d",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Prototype 3D web de fabrication de tracteurs et de gestion agricole.",
+  "scripts": {
+    "test": "node tests/logic.test.js",
+    "check": "node --check docs/game.js && node --check docs/logic.js && node --check docs/sw.js"
+  }
+}
