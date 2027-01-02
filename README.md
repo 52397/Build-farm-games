@@ -5,14 +5,17 @@ Prototype de jeu 3D web dans lequel on commence dans un garage, on commande les 
 ## Fonctionnalités du prototype
 
 - Monde 3D avec garage, porte ouvrable, zone de livraisons extérieure, stations, entrepôt et tracteur en construction.
-- Map ouverte avec routes, champs, clôture et marqueurs de missions accessibles après être sorti par la porte du garage.
+- Map ouverte de 130 × 130 mètres avec routes, champs, clôture et marqueurs de missions accessibles après être sorti par la porte du garage.
 - Trois missions répétables avec tracteur : labourer le champ, transporter la récolte et livrer au village, avec des récompenses de 2 000 à 3 600 €.
+- Missions à choisir au tableau MISSIONS dans le garage, puis attelage d’une charrue, d’une remorque ou d’un wagon au marqueur avant validation.
+- Roues du tracteur et des outils attelés qui tournent visuellement selon la vitesse de conduite.
 - Les missions consomment le tracteur assemblé, affichent une animation du véhicule sur la map et comptent pour faire progresser les entreprises.
 - Direction artistique inspirée des tycoons Roblox : avatar blocky animé, atelier avec panneau à outils, PC et écrans néon, câbles, guirlandes, arbres et nuages.
 - Vues à la première et à la troisième personne, y compris une caméra qui suit le tracteur pendant la conduite.
 - Conduite du tracteur dans la map avec le bouton **Conduire** ou la touche F, puis ZQSD/le joystick pour avancer, reculer et tourner.
 - Mode graphique économique automatique sur mobile ou appareil avec peu de mémoire : pixel ratio réduit, ombres et lumières simplifiées, géométries et matériaux allégés, rendu limité.
 - Réglage manuel de la qualité graphique : Automatique, Économique ou Haute dans le panneau d’affichage.
+- Bouton **Mode 3 Go / Mode normal** dans le HUD pour basculer instantanément entre rendu léger et qualité normale.
 - Commandes tactiles, joystick et clavier ZQSD/WASD.
 - Interface adaptable au portrait et au paysage, avec bouton **Horizontal** bien visible sur le côté droit ou touche L.
 - Maillages haute définition pour les cylindres, sphères, cables et anneaux.
@@ -49,12 +52,13 @@ Tu peux aussi ouvrir `docs/index.html` directement, mais le service worker et l�
 - Déplacement : joystick tactile ou ZQSD/WASD/flèches.
 - Regarder autour de soi : glisser sur la scène 3D.
 - Changer de caméra : bouton 🎥 ou touche C.
-- Monter ou descendre du tracteur : bouton **Conduire** ou touche F. Pendant la conduite, ZQSD/flèches ou joystick pour rouler et tourner.
+- Monter ou descendre du tracteur : bouton **Conduire** ou touche F. Pendant la conduite, ZQSD/flèches ou joystick pour rouler et tourner ; les roues tournent avec la vitesse.
+- Basculer le mode graphique : bouton **Mode 3 Go** ou **Mode normal** dans le HUD.
 - Pivoter en mode horizontal ou vertical : bouton **Horizontal** sur le côté droit ou touche L. Cette fonction utilise le plein écran et le verrouillage d’orientation du navigateur ; si elle n’est pas disponible, tourne simplement le téléphone.
 - Peindre la carrosserie : bouton **Peinture** en bas, choisir une nuance puis **Appliquer la peinture**.
 - Régler le tone mapping et la performance : bouton **Peinture** ou 🎨, section **Affichage 3D, tone mapping et performance**, puis **Appliquer l’affichage**.
 - Ouvrir ou fermer la porte de garage : bouton 🚪 ou touche G. La porte ouverte permet de sortir explorer la map.
-- Consulter les missions : bouton **Missions** en bas ou approche d’un marqueur puis touche E. Rejoins le marqueur avec au moins le nombre de pièces requis pour terminer le contrat.
+- Choisir une mission : bouton **Missions** ou tableau **MISSIONS** dans le garage. Sors ensuite avec le tracteur jusqu’au marqueur, clique sur **Atteler l’outil**, puis **Terminer la mission**. Le choix et l’annulation sont réservés au garage.
 - Ouvrir la marque et la personnalisation : bouton 🎨 ou touche B.
 - Interaction près d’une station : touche E, ou utilisation des boutons du bas.
 - Fermer un panneau : bouton ✕ ou touche Échap.
@@ -66,7 +70,7 @@ npm test
 npm run check
 ```
 
-Les tests couvrent les livraisons par colis et camion, la commande et la pose des pièces, le minimum de vente, les missions et leurs récompenses, les agrandissements, l’automatisation, le déblocage des filières, les productions, le profil local, la personnalisation de marque, le tone mapping et les réglages de qualité graphique.
+Les tests couvrent les livraisons par colis et camion, la commande et la pose des pièces, le minimum de vente, le choix des missions, les outils et attelages, leurs récompenses, les agrandissements, l’automatisation, le déblocage des filières, les productions, le profil local, la personnalisation de marque, le tone mapping et les réglages de qualité graphique.
 
 ## Installer sur un Samsung
 

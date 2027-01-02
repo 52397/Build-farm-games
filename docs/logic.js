@@ -61,6 +61,7 @@
       name: 'Labourer le champ',
       emoji: '🌾',
       description: 'Utilise ton tracteur pour labourer le grand champ à l’ouest.',
+      toolId: 'plow',
       requiredParts: 6,
       reward: 2000
     },
@@ -69,6 +70,7 @@
       name: 'Transporter la récolte',
       emoji: '🚜',
       description: 'Porte la récolte jusqu’au point de ramassage à l’est.',
+      toolId: 'trailer',
       requiredParts: 7,
       reward: 2800
     },
@@ -77,9 +79,16 @@
       name: 'Livrer au village',
       emoji: '🏘️',
       description: 'Mène ton tracteur jusqu’à la route du village au sud.',
+      toolId: 'wagon',
       requiredParts: 8,
       reward: 3600
     }
+  ];
+
+  const TOOLS = [
+    { id: 'plow', name: 'Charrue', emoji: '⚒️' },
+    { id: 'trailer', name: 'Remorque', emoji: '🚛' },
+    { id: 'wagon', name: 'Wagon de livraison', emoji: '📦' }
   ];
 
   const MIN_PARTS_TO_SELL = 6;
@@ -101,6 +110,8 @@
       unlockedLines: [],
       productions: {},
       missionCounts: {},
+      selectedMission: null,
+      attachedTool: null,
       totalEarned: 0,
       profile: { name: '' },
       branding: {
@@ -128,6 +139,39 @@
 
   function getMission(id) {
     return MISSIONS.find(function (mission) { return mission.id === id; });
+  }
+
+  function getTool(id) {
+    return TOOLS.find(function (tool) { return tool.id === id; });
+  }
+
+  function selectMission(state, id) {
+    const mission = getMission(id);
+    if (!mission) return { ok: false, message: 'Mission inconnue.' };
+    state.selectedMission = id;
+    state.attachedTool = null;
+    return { ok: true, message: 'Mission ' + mission.name + ' choisie. Assemble le tracteur puis sors pour atteler l’outil.' };
+  }
+
+  function clearMission(state) {
+    state.selectedMission = null;
+    state.attachedTool = null;
+    return { ok: true, message: 'Mission annulée.' };
+  }
+
+  function attachTool(state, toolId) {
+    const mission = getMission(state.selectedMission);
+    if (!mission) return { ok: false, message: 'Choisis d’abord une mission dans le garage.' };
+    const tool = getTool(toolId);
+    if (!tool || tool.id !== mission.toolId) {
+      return { ok: false, message: 'Cet outil ne correspond pas à la mission choisie.' };
+    }
+    if (state.placed.length < mission.requiredParts) {
+      return { ok: false, message: 'Il faut au moins ' + mission.requiredParts + ' pièces posées pour atteler l’outil.' };
+    }
+    if (state.attachedTool === toolId) return { ok: false, message: 'Cet outil est déjà attelé.' };
+    state.attachedTool = toolId;
+    return { ok: true, message: tool.name + ' attelé au tracteur. Tu peux terminer la mission sur le marqueur.' };
   }
 
   function completedMissions(state) {
@@ -231,12 +275,15 @@
     state.totalEarned += reward;
     state.sales += 1;
     state.placed = [];
+    state.attachedTool = null;
     return { ok: true, message: 'Tracteur vendu ! +' + reward + ' €', reward: reward };
   }
 
   function completeMission(state, id) {
     const mission = getMission(id);
     if (!mission) return { ok: false, message: 'Mission inconnue.' };
+    if (state.selectedMission !== id) return { ok: false, message: 'Choisis d’abord cette mission dans le garage.' };
+    if (state.attachedTool !== mission.toolId) return { ok: false, message: 'Attelle d’abord l’outil requis sur le marqueur.' };
     if (state.placed.length < mission.requiredParts) {
       return { ok: false, message: 'Il faut au moins ' + mission.requiredParts + ' pièces posées pour cette mission.' };
     }
@@ -245,6 +292,8 @@
     state.money += mission.reward;
     state.totalEarned += mission.reward;
     state.placed = [];
+    state.selectedMission = null;
+    state.attachedTool = null;
     return {
       ok: true,
       message: 'Mission ' + mission.name + ' terminée ! +' + mission.reward + ' €',
@@ -395,6 +444,7 @@
     PARTS: PARTS,
     PRODUCT_LINES: PRODUCT_LINES,
     MISSIONS: MISSIONS,
+    TOOLS: TOOLS,
     STICKERS: STICKERS,
     TONE_MAPPINGS: TONE_MAPPINGS,
     QUALITY_MODES: QUALITY_MODES,
@@ -404,6 +454,10 @@
     getPart: getPart,
     getLine: getLine,
     getMission: getMission,
+    getTool: getTool,
+    selectMission: selectMission,
+    clearMission: clearMission,
+    attachTool: attachTool,
     completedMissions: completedMissions,
     inventoryCount: inventoryCount,
     warehouseCapacity: warehouseCapacity,

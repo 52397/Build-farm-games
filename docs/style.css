@@ -78,6 +78,15 @@ button {
   font-size: 16px;
 }
 
+.hud-button {
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.hud-button:active {
+  transform: scale(0.96);
+}
+
 #camera-indicator {
   position: fixed;
   z-index: 9;

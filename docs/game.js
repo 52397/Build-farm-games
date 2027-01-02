@@ -20,6 +20,7 @@
   let garageDoorOpen = false;
   let brandSign;
   let robotArms = [];
+  let wheelGroups = [];
   let robotAnimationUntil = 0;
   let playerLimbs = {};
   let clouds = [];
@@ -48,10 +49,11 @@
   const keys = Object.create(null);
   const joystickVector = { x: 0, y: 0 };
   const stations = [];
+  const MAP_LIMIT = 65;
   const MISSION_POSITIONS = {
-    field: { x: -20, z: 18, axis: 'x' },
-    harvest: { x: 20, z: 18, axis: 'x' },
-    village: { x: 0, z: 32, axis: 'z' }
+    field: { x: -38, z: 28, axis: 'x' },
+    harvest: { x: 38, z: 28, axis: 'x' },
+    village: { x: 0, z: 58, axis: 'z' }
   };
 
   function loadState() {
@@ -67,6 +69,9 @@
       loaded.unlockedLines = Array.isArray(saved.unlockedLines) ? saved.unlockedLines.filter(function (id) { return Logic.getLine(id); }) : [];
       loaded.productions = saved.productions || {};
       loaded.missionCounts = Object.assign({}, saved.missionCounts || {});
+      loaded.selectedMission = Logic.getMission(saved.selectedMission) ? saved.selectedMission : null;
+      loaded.attachedTool = Logic.getTool(saved.attachedTool) ? saved.attachedTool : null;
+      if (!loaded.selectedMission || Logic.getMission(loaded.selectedMission).toolId !== loaded.attachedTool) loaded.attachedTool = null;
       loaded.profile = Object.assign({ name: '' }, saved.profile || {});
       loaded.branding = Object.assign(Logic.createInitialState().branding, saved.branding || {});
       loaded.display = Object.assign(Logic.createInitialState().display, saved.display || {});
@@ -619,6 +624,29 @@
     return mobile || (memory > 0 && memory <= 4) || (cores > 0 && cores <= 4);
   }
 
+  function updateRamButton() {
+    const button = $('ram-btn');
+    if (!button) return;
+    const eco = shouldUseEcoQuality();
+    $('ram-label').textContent = eco ? 'Mode normal' : 'Mode 3 Go';
+    button.setAttribute('aria-label', eco ? 'Passer en mode normal' : 'Passer en mode 3 Go');
+    button.setAttribute('aria-pressed', eco ? 'true' : 'false');
+  }
+
+  function toggleRamMode() {
+    const nextQuality = shouldUseEcoQuality() ? 'haute' : 'economique';
+    const result = Logic.updateDisplaySettings(state, { quality: nextQuality });
+    if (!result.ok) {
+      showToast(result.message);
+      return;
+    }
+    saveState();
+    applyDisplaySettings();
+    updateRamButton();
+    if (activePanel) renderPanel();
+    showToast(nextQuality === 'economique' ? 'Mode 3 Go activé : rendu allégé pour ta RAM.' : 'Mode normal activé : qualité restaurée.');
+  }
+
   function applyQualitySettings() {
     ecoQuality = shouldUseEcoQuality();
     if (!renderer) return;
@@ -704,7 +732,7 @@
     const neonGreen = new THREE.PointLight(0x34d399, 0.45, 10);
     neonGreen.position.set(6, 3, -4);
     scene.add(neonGreen);
-    addBox(scene, 140, 0.2, 140, 0x6a994e, 0, -0.42, 0);
+    addBox(scene, 180, 0.2, 180, 0x6a994e, 0, -0.42, 0);
     addSphere(scene, 2.2, 0xfff3b0, 32, 26, -45);
     addCloud(-18, 13, -22, 1.4);
     addCloud(8, 15, -28, 1.8);
@@ -871,25 +899,31 @@
   }
 
   function buildOpenMap() {
-    addBox(scene, 6, 0.05, 34, 0x495057, 0, -0.27, 25);
-    addBox(scene, 50, 0.05, 5, 0x495057, 0, -0.27, 30);
-    [-20, 20].forEach(function (x) {
-      addBox(scene, 5, 0.05, 16, 0x495057, x, -0.27, 23);
+    addBox(scene, 6, 0.05, 62, 0x495057, 0, -0.27, 34);
+    addBox(scene, 100, 0.05, 5, 0x495057, 0, -0.27, 45);
+    [-38, 38].forEach(function (x) {
+      addBox(scene, 5, 0.05, 30, 0x495057, x, -0.27, 35);
     });
-    [-22, 22].forEach(function (x) {
-      addBox(scene, 10, 0.04, 12, 0x8d6e63, x, -0.27, 2);
+    [-38, 38].forEach(function (x) {
+      addBox(scene, 14, 0.04, 20, 0x8d6e63, x, -0.27, 12);
       const rowCount = ecoQuality ? 3 : 9;
       for (let row = 0; row < rowCount; row += 1) {
-        const z = 2 + (row - (rowCount - 1) / 2) * (ecoQuality ? 3 : 1.2);
-        addBox(scene, 9, 0.05, 0.18, 0x52b788, x, -0.22, z);
+        const z = 12 + (row - (rowCount - 1) / 2) * (ecoQuality ? 5 : 2);
+        addBox(scene, 13, 0.05, 0.18, 0x52b788, x, -0.22, z);
       }
     });
-    addBox(scene, 84, 0.45, 0.2, 0x8d6e63, 0, 0.22, 42);
-    addBox(scene, 84, 0.45, 0.2, 0x8d6e63, 0, 0.22, -42);
-    addBox(scene, 0.2, 0.45, 84, 0x8d6e63, 42, 0.22, 0);
-    addBox(scene, 0.2, 0.45, 84, 0x8d6e63, -42, 0.22, 0);
-    const mapLabel = makeLabel('MAP OUVERTE · MISSIONS');
-    mapLabel.position.set(0, 3.4, 39);
+    addBox(scene, MAP_LIMIT * 2, 0.45, 0.2, 0x8d6e63, 0, 0.22, MAP_LIMIT);
+    addBox(scene, MAP_LIMIT * 2, 0.45, 0.2, 0x8d6e63, 0, 0.22, -MAP_LIMIT);
+    addBox(scene, 0.2, 0.45, MAP_LIMIT * 2, 0x8d6e63, MAP_LIMIT, 0.22, 0);
+    addBox(scene, 0.2, 0.45, MAP_LIMIT * 2, 0x8d6e63, -MAP_LIMIT, 0.22, 0);
+    if (!ecoQuality) {
+      addTree(-55, 50, 1.2);
+      addTree(55, 50, 1.1);
+      addTree(-55, -35, 1.0);
+      addTree(55, -35, 1.0);
+    }
+    const mapLabel = makeLabel('MAP OUVERTE · 130 M · MISSIONS');
+    mapLabel.position.set(0, 3.4, 61);
     scene.add(mapLabel);
     Logic.MISSIONS.forEach(function (mission, index) {
       createMissionMarker(mission, MISSION_POSITIONS[mission.id], index);
@@ -995,6 +1029,7 @@
     createStation('parts', 'PIÈCES', -6, 2, 3, 0x2a9d8f, '📦 Station pièces : commande une pièce à la fois');
     createStation('sales', 'VENTE', 6, 2, 3, 0xe9c46a, '💰 Comptoir de vente : vends ton tracteur');
     createStation('management', 'GÉRER', 6, -4, 3, 0x8e7dbe, '🏭 Bureau : entrepôt, automatisation et filières');
+    createStation('missions', 'MISSIONS', -6, -4, 3, 0xf4a261, '🗺️ Tableau des missions : choisis un contrat dans le garage');
 
     const platform = new THREE.Mesh(cylinderGeometry(3.1, 3.1, 0.25, 64), material(0x6c757d));
     platform.position.set(0, 0.12, -6);
@@ -1127,28 +1162,31 @@
   }
 
   function addWheel(parent, radius, width, x, y, z) {
-    addCylinder(parent, radius, width, 0x212529, x, y, z, Math.PI / 2);
-    addCylinder(parent, radius * 0.55, width + 0.02, 0xadb5bd, x, y, z, Math.PI / 2);
-    addCylinder(parent, radius * 0.4, width + 0.01, 0x6c757d, x, y, z, Math.PI / 2);
-    addCylinder(parent, radius * 0.22, width + 0.04, 0x495057, x, y, z, Math.PI / 2);
+    const group = new THREE.Group();
+    group.position.set(x, y, z);
+    parent.add(group);
+    addCylinder(group, radius, width, 0x212529, 0, 0, 0, Math.PI / 2);
+    addCylinder(group, radius * 0.55, width + 0.02, 0xadb5bd, 0, 0, 0, Math.PI / 2);
+    addCylinder(group, radius * 0.4, width + 0.01, 0x6c757d, 0, 0, 0, Math.PI / 2);
+    addCylinder(group, radius * 0.22, width + 0.04, 0x495057, 0, 0, 0, Math.PI / 2);
     const spokeCount = ecoQuality ? 3 : 5;
     for (let index = 0; index < spokeCount; index += 1) {
-      const spoke = addBox(parent, width + 0.04, 0.06, radius * 0.75, 0xadb5bd, x, y, z);
+      const spoke = addBox(group, width + 0.04, 0.06, radius * 0.75, 0xadb5bd, 0, 0, 0);
       spoke.rotation.x = index * Math.PI * 2 / spokeCount;
     }
     const boltCount = ecoQuality ? 3 : 6;
     [-1, 1].forEach(function (side) {
-      const faceX = x + side * (width / 2 + 0.03);
+      const faceX = side * (width / 2 + 0.03);
       for (let index = 0; index < boltCount; index += 1) {
         const angle = index * Math.PI * 2 / boltCount;
         addCylinder(
-          parent,
+          group,
           0.04,
           0.1,
           0x495057,
           faceX,
-          y + Math.cos(angle) * radius * 0.35,
-          z + Math.sin(angle) * radius * 0.35,
+          Math.cos(angle) * radius * 0.35,
+          Math.sin(angle) * radius * 0.35,
           Math.PI / 2
         );
       }
@@ -1157,17 +1195,19 @@
     for (let index = 0; index < treadCount; index += 1) {
       const angle = index * Math.PI * 2 / treadCount;
       const tread = addBox(
-        parent,
+        group,
         width + 0.06,
         0.08,
         0.14,
         0x111111,
-        x,
-        y + Math.cos(angle) * (radius + 0.01),
-        z + Math.sin(angle) * (radius + 0.01)
+        0,
+        Math.cos(angle) * (radius + 0.01),
+        Math.sin(angle) * (radius + 0.01)
       );
       tread.rotation.x = angle;
     }
+    if (parent === tractorGroup) wheelGroups.push({ group: group, radius: radius });
+    return group;
   }
 
   function addTractorPart(id) {
@@ -1296,10 +1336,39 @@
     }
   }
 
+  function addAttachedTool() {
+    const mission = Logic.getMission(state.selectedMission);
+    if (!mission || state.attachedTool !== mission.toolId) return;
+    const tool = Logic.getTool(state.attachedTool);
+    if (!tool) return;
+    addBox(tractorGroup, 0.14, 0.14, 1.2, 0x495057, 0, 0.55, 2.0);
+    if (tool.id === 'plow') {
+      addBox(tractorGroup, 2.2, 0.18, 0.25, 0x6c757d, 0, 0.45, 2.55);
+      [-0.7, 0, 0.7].forEach(function (x) {
+        const blade = addBox(tractorGroup, 0.18, 0.5, 0.7, 0xadb5bd, x, 0.25, 2.75);
+        blade.rotation.x = -0.35;
+      });
+    } else {
+      const wagon = tool.id === 'wagon';
+      const width = wagon ? 2.4 : 2.0;
+      const length = wagon ? 2.8 : 2.2;
+      const z = wagon ? 3.3 : 3.0;
+      addBox(tractorGroup, width, 0.18, length, 0x8d6e63, 0, 0.65, z);
+      addBox(tractorGroup, width, 0.65, 0.12, 0xb08968, 0, 1.0, z - length / 2);
+      addBox(tractorGroup, width, 0.65, 0.12, 0xb08968, 0, 1.0, z + length / 2);
+      [-1, 1].forEach(function (side) {
+        addBox(tractorGroup, 0.12, 0.65, length, 0xb08968, side * width / 2, 1.0, z);
+        addWheel(tractorGroup, wagon ? 0.38 : 0.32, 0.18, side * (width / 2 + 0.08), 0.35, z);
+      });
+    }
+  }
+
   function rebuildTractor() {
     if (!tractorGroup) return;
+    wheelGroups = [];
     while (tractorGroup.children.length) tractorGroup.remove(tractorGroup.children[0]);
     state.placed.forEach(addTractorPart);
+    addAttachedTool();
   }
 
   function applyBranding() {
@@ -1455,17 +1524,46 @@
     return Boolean(station && player.position.distanceTo(station.position) <= station.radius);
   }
 
+  function isInGarage() {
+    if (!player) return false;
+    const half = warehouseSize / 2;
+    return Math.abs(player.position.x) <= half && Math.abs(player.position.z) <= half;
+  }
+
   function renderMissionsPanel() {
-    let html = '<p class="panel-intro">Ouvre la porte du garage pour explorer la map ouverte. Chaque mission consomme le tracteur assemblé et rapporte de l’argent pour tes entreprises.</p>';
-    html += '<p><strong>' + Logic.completedMissions(state) + ' mission(s) terminée(s)</strong> · Les missions comptent pour débloquer les nouvelles étapes.</p><div class="card-list">';
+    const selected = Logic.getMission(state.selectedMission);
+    const inGarage = isInGarage();
+    let html = '<p class="panel-intro">1. Choisis une mission dans le garage. 2. Assemble ton tracteur. 3. Sors jusqu’au marqueur, attèle l’outil puis termine la mission.</p>';
+    html += '<p><strong>' + Logic.completedMissions(state) + ' mission(s) terminée(s)</strong> · Les missions comptent pour débloquer les nouvelles étapes.</p>';
+    if (selected) {
+      const tool = Logic.getTool(selected.toolId);
+      html += '<article class="game-card"><h3>🎯 Mission active : ' + selected.name + '</h3><p>Outil requis : ' + tool.emoji + ' ' + tool.name + '</p><p>' + (inGarage ? 'Tu es dans le garage. Tu peux choisir une autre mission ou annuler.' : 'Retourne au garage pour changer de mission.') + '</p>' +
+        '<div class="card-actions"><button class="action-btn secondary" type="button" data-action="clear-mission" ' + (inGarage ? '' : 'disabled') + '>Annuler la mission</button></div></article>';
+    }
+    html += '<div class="card-list">';
     Logic.MISSIONS.forEach(function (mission) {
+      const tool = Logic.getTool(mission.toolId);
+      const isSelected = state.selectedMission === mission.id;
+      const attached = state.attachedTool === mission.toolId;
       const enoughParts = state.placed.length >= mission.requiredParts;
       const near = isNearMission(mission.id);
       const count = Number(state.missionCounts && state.missionCounts[mission.id]) || 0;
-      const status = enoughParts ? (near ? 'Tu es sur le marqueur : tu peux terminer la mission.' : 'Rejoins le marqueur de cette mission sur la map.') : 'Il faut au moins ' + mission.requiredParts + ' pièces posées.';
-      html += '<article class="game-card"><div class="card-row"><h3>' + mission.emoji + ' ' + mission.name + '</h3><span class="badge">+' + mission.reward + ' €</span></div>' +
-        '<p>' + mission.description + '</p><p><strong>' + mission.requiredParts + ' pièces minimum</strong> · ' + count + ' réalisation(s)</p><p>' + status + '</p>' +
-        '<div class="card-actions"><button class="action-btn" type="button" data-action="complete-mission" data-id="' + mission.id + '" ' + (enoughParts && near ? '' : 'disabled') + '>Terminer la mission</button></div></article>';
+      let status = inGarage ? 'Tu peux choisir cette mission ici.' : 'Le choix d’une mission se fait uniquement dans le garage.';
+      let actions = '<button class="action-btn" type="button" data-action="select-mission" data-id="' + mission.id + '" ' + (inGarage ? '' : 'disabled') + '>Choisir cette mission</button>';
+      if (isSelected) {
+        if (!enoughParts) status = 'Il faut au moins ' + mission.requiredParts + ' pièces posées.';
+        else if (!near) status = 'Rejoins le marqueur de cette mission avec le tracteur.';
+        else if (!attached) status = 'Attèle ' + tool.name + ' au marqueur avant de terminer.';
+        else status = tool.name + ' attelé : la mission est prête à être terminée.';
+        actions = '';
+        if (!attached) {
+          actions += '<button class="action-btn secondary" type="button" data-action="attach-tool" data-id="' + mission.id + '" ' + (enoughParts && near ? '' : 'disabled') + '>Atteler ' + tool.name + '</button>';
+        }
+        actions += '<button class="action-btn" type="button" data-action="complete-mission" data-id="' + mission.id + '" ' + (attached && enoughParts && near ? '' : 'disabled') + '>Terminer la mission</button>';
+      }
+      html += '<article class="game-card"><div class="card-row"><h3>' + mission.emoji + ' ' + mission.name + (isSelected ? ' ✅' : '') + '</h3><span class="badge">+' + mission.reward + ' €</span></div>' +
+        '<p>' + mission.description + '</p><p><strong>Outil : ' + tool.emoji + ' ' + tool.name + '</strong> · ' + mission.requiredParts + ' pièces minimum · ' + count + ' réalisation(s)</p><p>' + status + '</p>' +
+        '<div class="card-actions">' + actions + '</div></article>';
     });
     return html + '</div>';
   }
@@ -1590,8 +1688,8 @@
     return '<p class="panel-intro">Objectif : bâtir ton empire agricole, du tracteur tondeuse jusqu’aux avions.</p><div class="card-list">' +
       '<article class="game-card"><h3>🎮 Se déplacer et conduire</h3><p>Utilise le joystick tactile ou ZQSD/WASD pour marcher. Approche le tracteur puis utilise Conduire ou F ; ZQSD/le joystick fait rouler le tracteur et F en descend.</p></article>' +
       '<article class="game-card"><h3>🔄 Mode horizontal</h3><p>Utilise le bouton Horizontal sur le côté droit ou la touche L. Si le navigateur ne verrouille pas l’orientation, tourne simplement ton téléphone.</p></article>' +
-      '<article class="game-card"><h3>💡 Affichage et performance</h3><p>Ouvre Peinture ou 🎨, puis la section Affichage 3D pour régler le tone mapping, l’exposition et la qualité. Sur mobile, le mode Automatique active automatiquement l’option Économique pour limiter la RAM et le GPU.</p></article>' +
-      '<article class="game-card"><h3>🗺️ Missions dans la map ouverte</h3><p>Ouvre la porte avec 🚪 ou G, puis rejoins un marqueur extérieur. Le bouton Missions liste les contrats ; chacun consomme le tracteur assemblé et rapporte de l’argent.</p></article>' +
+      '<article class="game-card"><h3>💡 Affichage et performance</h3><p>Ouvre Peinture ou 🎨, puis la section Affichage 3D pour régler le tone mapping, l’exposition et la qualité. Sur mobile, le mode Automatique active automatiquement l’option Économique. Le bouton Mode 3 Go / Mode normal dans le HUD permet de basculer directement.</p></article>' +
+      '<article class="game-card"><h3>🗺️ Missions et attelage</h3><p>Choisis d’abord un contrat au tableau MISSIONS dans le garage. Assemble le tracteur, sors jusqu’au marqueur, attèle l’outil demandé puis termine la mission. Le choix et l’annulation sont réservés au garage.</p></article>' +
       '<article class="game-card"><h3>🚪 Garage et livraisons</h3><p>Ouvre la porte avec le bouton 🚪 ou la touche G. Les colis et camions arrivent à l’extérieur avant d’entrer.</p></article>' +
       '<article class="game-card"><h3>🎨 Peinture et marque</h3><p>Utilise le bouton Peinture en bas pour choisir la couleur de la carrosserie. Le bouton 🎨 ouvre aussi le profil, le logo, les autocollants et le tone mapping.</p></article>' +
       '<article class="game-card"><h3>🔧 Fabriquer</h3><p>Commande chaque pièce, attends sa livraison, puis pose-la à la main. Les bras robotiques agissent avec l’automatisation.</p></article>' +
@@ -1704,7 +1802,14 @@
     } else if (action === 'order') result = Logic.orderPart(state, id, Date.now());
     else if (action === 'place') result = Logic.placePart(state, id);
     else if (action === 'sell') result = Logic.sellTractor(state);
-    else if (action === 'complete-mission') {
+    else if (action === 'select-mission') {
+      result = isInGarage() ? Logic.selectMission(state, id) : { ok: false, message: 'Choisis ta mission dans le garage.' };
+    } else if (action === 'clear-mission') {
+      result = isInGarage() ? Logic.clearMission(state) : { ok: false, message: 'Retourne au garage pour annuler la mission.' };
+    } else if (action === 'attach-tool') {
+      const mission = Logic.getMission(id);
+      result = mission && isNearMission(id) ? Logic.attachTool(state, mission.toolId) : { ok: false, message: 'Rejoins le marqueur de la mission pour atteler l’outil.' };
+    } else if (action === 'complete-mission') {
       result = isNearMission(id) ? Logic.completeMission(state, id) : { ok: false, message: 'Rejoins le marqueur de cette mission sur la map.' };
     } else if (action === 'upgrade-warehouse') result = Logic.upgradeWarehouse(state);
     else if (action === 'buy-automation') result = Logic.buyAutomation(state);
@@ -1723,8 +1828,11 @@
       if (player) spawnSparks(player.position.clone().add(new THREE.Vector3(0, 1.5, 0)), 0x22d3ee);
     }
     if (action === 'upgrade-warehouse' && result.ok) buildWarehouse();
-    if (action === 'save-display' && result.ok) applyDisplaySettings();
-    if (action === 'place' || action === 'sell' || action === 'complete-mission' || action === 'buy-automation' || action === 'toggle-automation') rebuildTractor();
+    if (action === 'save-display' && result.ok) {
+      applyDisplaySettings();
+      updateRamButton();
+    }
+    if (action === 'place' || action === 'sell' || action === 'complete-mission' || action === 'select-mission' || action === 'clear-mission' || action === 'attach-tool' || action === 'buy-automation' || action === 'toggle-automation') rebuildTractor();
     saveState();
     updateHUD();
     renderPanel();
@@ -1823,12 +1931,13 @@
     $('start-btn').addEventListener('click', function () {
       $('start-overlay').classList.add('hidden');
       started = true;
-      showToast('Commence par 🎨 ta marque, commande une pièce, puis ouvre 🚪 pour explorer les missions.');
+      showToast('Choisis une mission au tableau MISSIONS, assemble ton tracteur, puis sors pour atteler l’outil.');
     });
     $('help-btn').addEventListener('click', function () { openPanel('help'); });
     $('landscape-btn').addEventListener('click', toggleLandscapeMode);
     $('camera-btn').addEventListener('click', toggleCamera);
     $('tractor-btn').addEventListener('click', toggleDriving);
+    $('ram-btn').addEventListener('click', toggleRamMode);
     $('door-btn').addEventListener('click', toggleDoor);
     $('brand-btn').addEventListener('click', function () { openPanel('brand'); });
     $('panel-close').addEventListener('click', closePanel);
@@ -1856,6 +1965,7 @@
     window.addEventListener('keyup', function (event) { keys[event.code] = false; });
     updateLandscapeButton();
     updateDrivingButton();
+    updateRamButton();
     setupJoystick();
   }
 
@@ -1926,7 +2036,7 @@
     const nextPosition = tractorGroup.position.clone();
     nextPosition.x += -Math.sin(tractorYaw) * tractorSpeed * dt;
     nextPosition.z += -Math.cos(tractorYaw) * tractorSpeed * dt;
-    const limit = 41.2;
+    const limit = MAP_LIMIT - 0.8;
     nextPosition.x = Math.max(-limit, Math.min(limit, nextPosition.x));
     nextPosition.z = Math.max(-limit, Math.min(limit, nextPosition.z));
     const moved = canEnterPosition(nextPosition, tractorGroup.position, true);
@@ -1937,6 +2047,13 @@
       tractorSpeed *= 0.35;
     }
     return moved || Math.abs(tractorSpeed) > 0.05;
+  }
+
+  function updateWheelRotation(dt) {
+    if (!driving) return;
+    wheelGroups.forEach(function (wheel) {
+      wheel.group.rotation.x += tractorSpeed * dt / Math.max(0.1, wheel.radius);
+    });
   }
 
   function canEnterPosition(nextPosition, fromPosition, vehicle) {
@@ -1974,7 +2091,7 @@
     if (movement.lengthSq() < 0.001) return false;
     movement.normalize();
     const nextPosition = player.position.clone().addScaledVector(movement, 4.2 * dt);
-    const limit = 41.2;
+    const limit = MAP_LIMIT - 0.8;
     nextPosition.x = Math.max(-limit, Math.min(limit, nextPosition.x));
     nextPosition.z = Math.max(-limit, Math.min(limit, nextPosition.z));
     const moved = canEnterPosition(nextPosition);
@@ -2041,6 +2158,7 @@
     requestAnimationFrame(animate);
     const dt = Math.min(clock.getDelta(), ecoQuality ? 0.1 : 0.05);
     const moving = started && !activePanel ? updateMovement(dt) : false;
+    updateWheelRotation(dt);
     updatePlayerAnimation(dt, driving ? false : moving);
     updateClouds(dt);
     updateSparks(dt);
