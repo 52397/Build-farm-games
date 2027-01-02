@@ -19,6 +19,10 @@
   let brandSign;
   let robotArms = [];
   let robotAnimationUntil = 0;
+  let playerLimbs = {};
+  let clouds = [];
+  let sparkParticles = [];
+  let walkTime = 0;
   let deliveryVisuals = {};
   let pendingLogoDataUrl = null;
   let yaw = 0;
@@ -212,6 +216,285 @@
     return new THREE.CanvasTexture(canvas);
   }
 
+  function colorToCss(color) {
+    return '#' + color.toString(16).padStart(6, '0');
+  }
+
+  function makeScreenTexture(title, color) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 160;
+    const context = canvas.getContext('2d');
+    context.fillStyle = '#0b1220';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.strokeStyle = 'rgba(255,255,255,0.08)';
+    context.lineWidth = 1;
+    for (let x = 0; x < canvas.width; x += 24) {
+      context.beginPath();
+      context.moveTo(x, 0);
+      context.lineTo(x, canvas.height);
+      context.stroke();
+    }
+    for (let y = 0; y < canvas.height; y += 24) {
+      context.beginPath();
+      context.moveTo(0, y);
+      context.lineTo(canvas.width, y);
+      context.stroke();
+    }
+    context.fillStyle = colorToCss(color);
+    context.font = 'bold 24px monospace';
+    context.fillText(title, 14, 30);
+    for (let index = 0; index < 5; index += 1) {
+      context.fillStyle = index % 2 === 0 ? colorToCss(color) : '#64748b';
+      context.fillRect(14, 48 + index * 19, 80 + (index * 37) % 130, 8);
+    }
+    context.fillStyle = '#22c55e';
+    context.beginPath();
+    context.arc(232, 22, 6, 0, Math.PI * 2);
+    context.fill();
+    return new THREE.CanvasTexture(canvas);
+  }
+
+  function addMonitor(parent, x, y, z, rotationY, title, color) {
+    const group = new THREE.Group();
+    group.position.set(x, y, z);
+    group.rotation.y = rotationY || 0;
+    parent.add(group);
+    addBox(group, 1.45, 0.95, 0.14, 0x111827, 0, 0, 0);
+    const screen = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.25, 0.75),
+      new THREE.MeshBasicMaterial({ map: makeScreenTexture(title, color) })
+    );
+    screen.position.set(0, 0, 0.08);
+    group.add(screen);
+    addBox(group, 0.18, 0.35, 0.18, 0x374151, 0, -0.6, 0);
+    addBox(group, 1.1, 0.08, 0.38, 0x374151, 0, -0.82, 0.35);
+    return group;
+  }
+
+  function makePegboardTexture() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 256;
+    const context = canvas.getContext('2d');
+    context.fillStyle = '#b08968';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.fillStyle = 'rgba(69,45,25,0.45)';
+    for (let x = 16; x < canvas.width; x += 28) {
+      for (let y = 16; y < canvas.height; y += 28) {
+        context.beginPath();
+        context.arc(x, y, 3, 0, Math.PI * 2);
+        context.fill();
+      }
+    }
+    return new THREE.CanvasTexture(canvas);
+  }
+
+  function addPegboard(parent, x, y, z, rotationY) {
+    const group = new THREE.Group();
+    group.position.set(x, y, z);
+    group.rotation.y = rotationY || 0;
+    parent.add(group);
+    addBox(group, 4.2, 2.1, 0.12, 0x8d6e63, 0, 0, 0);
+    const board = new THREE.Mesh(
+      new THREE.PlaneGeometry(4.0, 1.9),
+      new THREE.MeshStandardMaterial({ map: makePegboardTexture(), roughness: 0.9 })
+    );
+    board.position.z = 0.07;
+    group.add(board);
+    addBox(group, 0.12, 0.8, 0.1, 0x8d6e63, -1.2, 0.2, 0.16);
+    addBox(group, 0.55, 0.22, 0.18, 0x495057, -1.2, 0.65, 0.16);
+    addBox(group, 0.12, 0.75, 0.1, 0x8d6e63, -0.4, 0.15, 0.16);
+    addCylinder(group, 0.09, 0.55, 0xef4444, -0.4, 0.65, 0.16, 0);
+    addBox(group, 0.12, 0.7, 0.1, 0x8d6e63, 0.5, 0.1, 0.16);
+    addCylinder(group, 0.08, 0.5, 0x3b82f6, 0.5, 0.6, 0.16, 0);
+    const wrench = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.05, 6, 12, Math.PI * 1.4), material(0xadb5bd));
+    wrench.position.set(1.35, 0.35, 0.16);
+    group.add(wrench);
+    addBox(group, 0.1, 0.65, 0.1, 0xadb5bd, 1.35, -0.1, 0.16);
+    return group;
+  }
+
+  function addServerRack(parent, x, z, rotationY) {
+    const group = new THREE.Group();
+    group.position.set(x, 0, z);
+    group.rotation.y = rotationY || 0;
+    parent.add(group);
+    addBox(group, 1.5, 2.5, 1.0, 0x111827, 0, 1.25, 0);
+    const lightColors = [0x22d3ee, 0x22c55e, 0xa78bfa, 0xf59e0b];
+    for (let row = 0; row < 5; row += 1) {
+      addBox(group, 1.25, 0.32, 0.08, 0x1f2937, 0, 0.45 + row * 0.42, 0.54);
+      for (let column = 0; column < 4; column += 1) {
+        const color = lightColors[(row + column) % lightColors.length];
+        const lightMaterial = new THREE.MeshStandardMaterial({
+          color: color,
+          emissive: color,
+          emissiveIntensity: 1.8,
+          roughness: 0.3
+        });
+        const light = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 0.05), lightMaterial);
+        light.position.set(-0.42 + column * 0.28, 0.45 + row * 0.42, 0.6);
+        group.add(light);
+      }
+    }
+    for (let index = 0; index < 3; index += 1) {
+      const cable = new THREE.Mesh(
+        new THREE.TorusGeometry(0.45 + index * 0.12, 0.035, 6, 16, Math.PI),
+        material([0x22d3ee, 0xf59e0b, 0xa78bfa][index])
+      );
+      cable.position.set(-0.35 + index * 0.35, 2.45, 0.2);
+      cable.rotation.z = Math.PI;
+      group.add(cable);
+    }
+    const glow = new THREE.PointLight(0x22d3ee, 0.7, 5);
+    glow.position.set(0, 1.8, 1.0);
+    group.add(glow);
+    return group;
+  }
+
+  function addFan(parent, x, y, z, radius, color) {
+    const group = new THREE.Group();
+    group.position.set(x, y, z);
+    parent.add(group);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.045, 8, 24), material(0x111827));
+    group.add(ring);
+    const glowMaterial = new THREE.MeshStandardMaterial({
+      color: color,
+      emissive: color,
+      emissiveIntensity: 2.0,
+      roughness: 0.25
+    });
+    const glow = new THREE.Mesh(new THREE.TorusGeometry(radius * 0.78, 0.025, 6, 24), glowMaterial);
+    glow.position.z = 0.02;
+    group.add(glow);
+    for (let index = 0; index < 5; index += 1) {
+      const blade = addBox(group, radius * 0.65, 0.1, 0.04, 0x374151, 0, 0, 0.03);
+      blade.rotation.z = index * Math.PI * 2 / 5;
+    }
+    addSphere(group, radius * 0.18, color, 0, 0, 0.05);
+    return group;
+  }
+
+  function addPCCase(parent, x, y, z, rotationY) {
+    const group = new THREE.Group();
+    group.position.set(x, y, z);
+    group.rotation.y = rotationY || 0;
+    parent.add(group);
+    addBox(group, 1.4, 2.0, 0.8, 0x111827, 0, 0, 0);
+    const glass = addBox(group, 1.2, 1.8, 0.05, 0x38bdf8, 0.72, 0, 0);
+    glass.material.transparent = true;
+    glass.material.opacity = 0.25;
+    [-0.6, 0, 0.6].forEach(function (fanY, index) {
+      addFan(group, 0, fanY, 0.44, 0.27, index === 1 ? 0x22d3ee : 0x22c55e);
+    });
+    addBox(group, 1.1, 0.18, 0.1, 0x22c55e, 0, 0.85, 0.44);
+    const glow = new THREE.PointLight(0x22c55e, 0.55, 4);
+    glow.position.set(0, 0, 1.0);
+    group.add(glow);
+    return group;
+  }
+
+  function addStringLights(parent, start, end, count) {
+    const middle = start.clone().add(end).multiplyScalar(0.5);
+    middle.y -= 0.6;
+    const curve = new THREE.QuadraticBezierCurve3(start, middle, end);
+    const wire = new THREE.Mesh(new THREE.TubeGeometry(curve, 24, 0.025, 5, false), material(0x27272a));
+    parent.add(wire);
+    const colors = [0xffd166, 0xf97316, 0x22d3ee, 0xa78bfa];
+    for (let index = 0; index <= count; index += 1) {
+      const point = curve.getPoint(index / count);
+      const color = colors[index % colors.length];
+      const bulbMaterial = new THREE.MeshStandardMaterial({
+        color: color,
+        emissive: color,
+        emissiveIntensity: 1.6,
+        roughness: 0.25
+      });
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), bulbMaterial);
+      bulb.position.copy(point);
+      bulb.position.y -= 0.12;
+      parent.add(bulb);
+      if (index % 4 === 0) {
+        const light = new THREE.PointLight(color, 0.22, 3.5);
+        light.position.copy(bulb.position);
+        parent.add(light);
+      }
+    }
+  }
+
+  function addTree(x, z, scale) {
+    const group = new THREE.Group();
+    group.position.set(x, 0, z);
+    group.scale.setScalar(scale || 1);
+    scene.add(group);
+    addCylinder(group, 0.25, 2.0, 0x8d6e63, 0, 1.0, 0, 0);
+    addSphere(group, 1.1, 0x2d6a4f, 0, 2.4, 0);
+    addSphere(group, 0.85, 0x40916c, -0.65, 2.1, 0.2);
+    addSphere(group, 0.85, 0x52b788, 0.65, 2.2, -0.2);
+    return group;
+  }
+
+  function addCloud(x, y, z, scale) {
+    const group = new THREE.Group();
+    group.position.set(x, y, z);
+    group.scale.setScalar(scale || 1);
+    scene.add(group);
+    const cloudMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    [[0, 0, 0, 1.2], [1.1, 0.2, 0, 0.9], [-1.1, 0.1, 0.2, 0.8], [0.3, 0.55, 0, 0.8]].forEach(function (part) {
+      const sphere = new THREE.Mesh(new THREE.SphereGeometry(part[3], 12, 8), cloudMaterial);
+      sphere.position.set(part[0], part[1], part[2]);
+      group.add(sphere);
+    });
+    clouds.push({ group: group, speed: 0.25 + Math.random() * 0.25 });
+  }
+
+  function spawnSparks(position, color) {
+    for (let index = 0; index < 12; index += 1) {
+      const mesh = new THREE.Mesh(
+        new THREE.SphereGeometry(0.055, 6, 4),
+        new THREE.MeshBasicMaterial({ color: color || 0xffd166 })
+      );
+      mesh.position.copy(position);
+      scene.add(mesh);
+      sparkParticles.push({
+        mesh: mesh,
+        velocity: new THREE.Vector3((Math.random() - 0.5) * 3, Math.random() * 3 + 1, (Math.random() - 0.5) * 3),
+        life: 1
+      });
+    }
+  }
+
+  function updateSparks(dt) {
+    for (let index = sparkParticles.length - 1; index >= 0; index -= 1) {
+      const particle = sparkParticles[index];
+      particle.life -= dt * 1.4;
+      particle.velocity.y -= 4 * dt;
+      particle.mesh.position.addScaledVector(particle.velocity, dt);
+      particle.mesh.scale.setScalar(Math.max(0.01, particle.life));
+      if (particle.life <= 0) {
+        scene.remove(particle.mesh);
+        sparkParticles.splice(index, 1);
+      }
+    }
+  }
+
+  function updateClouds(dt) {
+    clouds.forEach(function (cloud) {
+      cloud.group.position.x += cloud.speed * dt;
+      if (cloud.group.position.x > 45) cloud.group.position.x = -45;
+    });
+  }
+
+  function updatePlayerAnimation(dt, moving) {
+    if (!playerLimbs.leftArm) return;
+    if (moving) walkTime += dt * 9;
+    const target = moving ? Math.sin(walkTime) * 0.55 : 0;
+    playerLimbs.leftArm.rotation.x += (target - playerLimbs.leftArm.rotation.x) * Math.min(1, dt * 10);
+    playerLimbs.rightArm.rotation.x += (-target - playerLimbs.rightArm.rotation.x) * Math.min(1, dt * 10);
+    playerLimbs.leftLeg.rotation.x += (-target - playerLimbs.leftLeg.rotation.x) * Math.min(1, dt * 10);
+    playerLimbs.rightLeg.rotation.x += (target - playerLimbs.rightLeg.rotation.x) * Math.min(1, dt * 10);
+  }
+
   function setupThree() {
     const container = $('scene');
     renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -220,17 +503,21 @@
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.outputEncoding = THREE.sRGBEncoding;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
     container.appendChild(renderer.domElement);
 
     scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x9bd7f5);
-    scene.fog = new THREE.Fog(0x9bd7f5, 32, 75);
-    camera = new THREE.PerspectiveCamera(60, container.clientWidth / container.clientHeight, 0.1, 140);
+    scene.background = new THREE.Color(0x8ecae6);
+    scene.fog = new THREE.Fog(0x8ecae6, 36, 85);
+    camera = new THREE.PerspectiveCamera(60, container.clientWidth / container.clientHeight, 0.1, 160);
     clock = new THREE.Clock();
 
-    const hemisphere = new THREE.HemisphereLight(0xffffff, 0x49633f, 1.05);
+    const hemisphere = new THREE.HemisphereLight(0xfff4e0, 0x49633f, 0.9);
     scene.add(hemisphere);
-    const sun = new THREE.DirectionalLight(0xffffff, 1.15);
+    const ambient = new THREE.AmbientLight(0xffffff, 0.22);
+    scene.add(ambient);
+    const sun = new THREE.DirectionalLight(0xfff1d0, 1.3);
     sun.position.set(10, 16, 8);
     sun.castShadow = true;
     sun.shadow.mapSize.set(1024, 1024);
@@ -239,7 +526,26 @@
     sun.shadow.camera.top = 20;
     sun.shadow.camera.bottom = -20;
     scene.add(sun);
+    const workshopLight = new THREE.PointLight(0xffd166, 0.55, 22);
+    workshopLight.position.set(0, 4, 0);
+    scene.add(workshopLight);
+    const neonBlue = new THREE.PointLight(0x38bdf8, 0.65, 12);
+    neonBlue.position.set(-6, 3, 2);
+    scene.add(neonBlue);
+    const neonGreen = new THREE.PointLight(0x34d399, 0.45, 10);
+    neonGreen.position.set(6, 3, -4);
+    scene.add(neonGreen);
     addBox(scene, 140, 0.2, 140, 0x6a994e, 0, -0.42, 0);
+    addSphere(scene, 2.2, 0xfff3b0, 32, 26, -45);
+    addCloud(-18, 13, -22, 1.4);
+    addCloud(8, 15, -28, 1.8);
+    addCloud(26, 12, -12, 1.2);
+    addCloud(-30, 16, 10, 1.5);
+    addTree(-16, -8, 1.2);
+    addTree(16, -10, 1.1);
+    addTree(-18, 9, 1.0);
+    addTree(18, 11, 1.3);
+    addTree(0, -19, 1.1);
 
     window.addEventListener('resize', function () {
       const width = container.clientWidth;
@@ -329,6 +635,49 @@
       addBox(warehouseGroup, 1.2, 2.2, 2.4, 0x8d6e63, side * (half - 1.2), 1.1, z);
       addBox(warehouseGroup, 1.3, 0.15, 2.5, 0xffd166, side * (half - 1.2), 1.5, z);
     }
+
+    addBox(warehouseGroup, warehouseSize, 0.18, 0.18, 0x8d6e63, 0, 3.0, -half + 0.25);
+    [-half + 0.3, 0, half - 0.3].forEach(function (x) {
+      addBox(warehouseGroup, 0.18, 3.0, 0.18, 0x8d6e63, x, 1.5, -half + 0.25);
+    });
+    addPegboard(warehouseGroup, 0, 1.8, -half + 0.25, 0);
+    addBox(warehouseGroup, 4.2, 0.25, 1.2, 0x8d6e63, -4, 1.0, -half + 1.0);
+    addMonitor(warehouseGroup, -4, 1.75, -half + 1.0, 0, 'PIÈCES', 0x22d3ee);
+    addBox(warehouseGroup, 4.2, 0.25, 1.2, 0x8d6e63, 4, 1.0, -half + 1.0);
+    addMonitor(warehouseGroup, 2.8, 1.75, -half + 1.0, 0, 'IA', 0x22c55e);
+    addPCCase(warehouseGroup, 5.0, 2.0, -half + 1.0, 0);
+    addServerRack(warehouseGroup, half - 1.4, -4, -Math.PI / 2);
+    addStringLights(
+      warehouseGroup,
+      new THREE.Vector3(-half + 1, 3.0, -half + 1),
+      new THREE.Vector3(half - 1, 3.0, -half + 1),
+      10
+    );
+    addStringLights(
+      warehouseGroup,
+      new THREE.Vector3(-half + 1, 3.0, half - 1),
+      new THREE.Vector3(half - 1, 3.0, half - 1),
+      10
+    );
+
+    addBox(warehouseGroup, 7, 0.03, 0.15, 0xffd166, 0, 0.03, -9.5);
+    addBox(warehouseGroup, 7, 0.03, 0.15, 0xffd166, 0, 0.03, -2.5);
+    addBox(warehouseGroup, 0.15, 0.03, 7, 0xffd166, -3.5, 0.03, -6);
+    addBox(warehouseGroup, 0.15, 0.03, 7, 0xffd166, 3.5, 0.03, -6);
+    addBox(warehouseGroup, 1.2, 1.2, 1.2, 0xb08968, -half + 2, 0.6, half - 2);
+    addBox(warehouseGroup, 1.0, 1.0, 1.0, 0x8d6e63, -half + 3.3, 0.5, half - 2.2);
+    addCylinder(warehouseGroup, 0.55, 1.1, 0x2a9d8f, half - 2, 0.55, half - 2, 0);
+    addCylinder(warehouseGroup, 0.55, 1.1, 0xe76f51, half - 3.2, 0.55, half - 2.4, 0);
+
+    for (let index = 0; index < 5; index += 1) {
+      const z = half + 2 + index * 2.5;
+      addBox(warehouseGroup, 0.18, 1.2, 0.18, 0x8d6e63, -5.5, 0.6, z);
+      addBox(warehouseGroup, 0.18, 1.2, 0.18, 0x8d6e63, 5.5, 0.6, z);
+      if (index < 4) {
+        addBox(warehouseGroup, 0.12, 0.12, 2.5, 0xb08968, -5.5, 0.8, z + 1.25);
+        addBox(warehouseGroup, 0.12, 0.12, 2.5, 0xb08968, 5.5, 0.8, z + 1.25);
+      }
+    }
   }
 
   function createStation(id, label, x, z, radius, color, hint) {
@@ -336,8 +685,18 @@
     group.position.set(x, 0, z);
     scene.add(group);
     addBox(group, 2.1, 1.0, 1.1, color, 0, 0.5, 0);
-    addBox(group, 1.25, 0.8, 0.12, 0x243b53, 0, 1.45, 0);
+    addBox(group, 1.25, 0.8, 0.12, 0x111827, 0, 1.45, 0);
+    const screen = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.1, 0.65),
+      new THREE.MeshBasicMaterial({ map: makeScreenTexture(label, color) })
+    );
+    screen.position.set(0, 1.45, 0.07);
+    group.add(screen);
     addBox(group, 0.15, 0.8, 0.15, 0x495057, 0, 1.0, 0);
+    addBox(group, 1.0, 0.08, 0.32, 0x374151, 0, 1.02, 0.45);
+    const stationLight = new THREE.PointLight(color, 0.35, 4);
+    stationLight.position.set(0, 2.0, 0.5);
+    group.add(stationLight);
     const sprite = makeLabel(label);
     sprite.position.set(0, 2.55, 0);
     group.add(sprite);
@@ -366,6 +725,13 @@
     platform.position.set(0, 0.12, -6);
     platform.receiveShadow = true;
     scene.add(platform);
+    const platformRing = new THREE.Mesh(
+      new THREE.TorusGeometry(3.0, 0.06, 8, 32),
+      new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x38bdf8, emissiveIntensity: 1.4, roughness: 0.3 })
+    );
+    platformRing.rotation.x = Math.PI / 2;
+    platformRing.position.set(0, 0.28, -6);
+    scene.add(platformRing);
     const assemblyLabel = makeLabel('ASSEMBLAGE');
     assemblyLabel.position.set(0, 3.4, -6);
     scene.add(assemblyLabel);
@@ -382,11 +748,34 @@
     player = new THREE.Group();
     player.position.set(0, 0, 5);
     scene.add(player);
-    addBox(player, 0.72, 0.95, 0.42, 0x277da1, 0, 1.05, 0);
-    addSphere(player, 0.32, 0xf1c27d, 0, 1.65, 0);
-    addBox(player, 0.22, 0.65, 0.25, 0x22223b, -0.2, 0.35, 0);
-    addBox(player, 0.22, 0.65, 0.25, 0x22223b, 0.2, 0.35, 0);
-    addBox(player, 0.18, 0.18, 0.18, 0xf1c27d, 0, 1.65, -0.32);
+    const torso = addBox(player, 0.8, 0.9, 0.45, 0x2563eb, 0, 1.15, 0);
+    addBox(player, 0.25, 0.75, 0.47, 0x111827, -0.28, 1.2, 0);
+    addBox(player, 0.25, 0.75, 0.47, 0x111827, 0.28, 1.2, 0);
+    addBox(player, 0.55, 0.55, 0.55, 0xf1c27d, 0, 1.85, 0);
+    addBox(player, 0.58, 0.18, 0.58, 0x6b4226, 0, 2.15, 0);
+    addBox(player, 0.12, 0.45, 0.58, 0x6b4226, -0.29, 1.95, 0);
+    addBox(player, 0.12, 0.45, 0.58, 0x6b4226, 0.29, 1.95, 0);
+    addBox(player, 0.08, 0.08, 0.04, 0x17221b, -0.13, 1.9, -0.29);
+    addBox(player, 0.08, 0.08, 0.04, 0x17221b, 0.13, 1.9, -0.29);
+    addBox(player, 0.12, 0.12, 0.12, 0xf1c27d, 0, 1.78, -0.32);
+
+    function makeLimb(x, y, color, length, width) {
+      const group = new THREE.Group();
+      group.position.set(x, y, 0);
+      player.add(group);
+      addBox(group, width, length, width, color, 0, -length / 2, 0);
+      return group;
+    }
+
+    const leftArm = makeLimb(-0.55, 1.5, 0x111827, 0.75, 0.22);
+    const rightArm = makeLimb(0.55, 1.5, 0x111827, 0.75, 0.22);
+    addBox(leftArm, 0.22, 0.18, 0.24, 0xf1c27d, 0, -0.78, 0);
+    addBox(rightArm, 0.22, 0.18, 0.24, 0xf1c27d, 0, -0.78, 0);
+    const leftLeg = makeLimb(-0.22, 0.7, 0x22223b, 0.7, 0.28);
+    const rightLeg = makeLimb(0.22, 0.7, 0x22223b, 0.7, 0.28);
+    addBox(leftLeg, 0.3, 0.16, 0.38, 0x111111, 0, -0.72, -0.05);
+    addBox(rightLeg, 0.3, 0.16, 0.38, 0x111111, 0, -0.72, -0.05);
+    playerLimbs = { leftArm: leftArm, rightArm: rightArm, leftLeg: leftLeg, rightLeg: rightLeg, torso: torso };
     player.traverse(function (child) {
       if (child.isMesh) child.castShadow = true;
     });
@@ -823,6 +1212,9 @@
     else return;
 
     if (action === 'order' && result.ok) garageDoorOpen = true;
+    if ((action === 'place' || action === 'sell') && result.ok) {
+      spawnSparks(new THREE.Vector3(0, 1.5, -6), 0xffd166);
+    }
     if (action === 'upgrade-warehouse' && result.ok) buildWarehouse();
     if (action === 'place' || action === 'sell' || action === 'buy-automation' || action === 'toggle-automation') rebuildTractor();
     saveState();
@@ -959,17 +1351,18 @@
       forward /= length;
       strafe /= length;
     }
-    if (length < 0.05) return;
+    if (length < 0.05) return false;
     const forwardVector = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
     const rightVector = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
     const movement = forwardVector.multiplyScalar(forward).add(rightVector.multiplyScalar(strafe));
-    if (movement.lengthSq() < 0.001) return;
+    if (movement.lengthSq() < 0.001) return false;
     movement.normalize();
     player.position.addScaledVector(movement, 4.2 * dt);
     const limit = warehouseSize / 2 - 0.8;
     player.position.x = Math.max(-limit, Math.min(limit, player.position.x));
     player.position.z = Math.max(-limit, Math.min(limit, player.position.z));
     player.rotation.y = Math.atan2(-movement.x, -movement.z);
+    return true;
   }
 
   function updateCamera() {
@@ -1022,7 +1415,10 @@
   function animate() {
     requestAnimationFrame(animate);
     const dt = Math.min(clock.getDelta(), 0.05);
-    if (started && !activePanel) updateMovement(dt);
+    const moving = started && !activePanel ? updateMovement(dt) : false;
+    updatePlayerAnimation(dt, moving);
+    updateClouds(dt);
+    updateSparks(dt);
     updateCamera();
     updateStationHint();
 
@@ -1063,7 +1459,10 @@
       const before = state.placed.length;
       const result = Logic.automationStep(state, now);
       if (result.ok) {
-        if (state.placed.length > before) triggerRobotArms();
+        if (state.placed.length > before) {
+          triggerRobotArms();
+          spawnSparks(new THREE.Vector3(0, 1.5, -6), 0x22d3ee);
+        }
         garageDoorOpen = true;
         saveState();
         updateHUD();

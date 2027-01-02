@@ -5,6 +5,7 @@ Prototype de jeu 3D web dans lequel on commence dans un garage, on commande les 
 ## Fonctionnalités du prototype
 
 - Monde 3D avec garage, porte ouvrable, zone de livraisons extérieure, stations, entrepôt et tracteur en construction.
+- Direction artistique inspirée des tycoons Roblox : avatar blocky animé, atelier avec panneau à outils, PC et écrans néon, câbles, guirlandes, arbres et nuages.
 - Vues à la première et à la troisième personne.
 - Commandes tactiles, joystick et clavier ZQSD/WASD.
 - Interface adaptable au portrait et au paysage.
