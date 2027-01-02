@@ -8,7 +8,8 @@ Prototype de jeu 3D web dans lequel on commence dans un garage, on commande les 
 - Direction artistique inspirée des tycoons Roblox : avatar blocky animé, atelier avec panneau à outils, PC et écrans néon, câbles, guirlandes, arbres et nuages.
 - Vues à la première et à la troisième personne.
 - Commandes tactiles, joystick et clavier ZQSD/WASD.
-- Interface adaptable au portrait et au paysage.
+- Interface adaptable au portrait et au paysage, avec bouton 🔄 ou touche L pour pivoter le jeu en mode horizontal.
+- Maillages haute définition pour les cylindres, sphères, cables et anneaux.
 - Huit pièces très détaillées à commander et poser individuellement : boulons, cables, engrenages, jantes et carrosserie customisable.
 - Bureaux et stations détaillés avec tiroirs, claviers à touches, écrans, caisse enregistreuse et accessoires d’atelier.
 - Livraisons animées : colis pour les petites pièces et camion pour les grandes pièces.
@@ -41,6 +42,7 @@ Tu peux aussi ouvrir `docs/index.html` directement, mais le service worker et l�
 - Déplacement : joystick tactile ou ZQSD/WASD/flèches.
 - Regarder autour de soi : glisser sur la scène 3D.
 - Changer de caméra : bouton 🎥 ou touche C.
+- Pivoter en mode horizontal ou vertical : bouton 🔄 ou touche L. Cette fonction utilise le plein écran et le verrouillage d’orientation du navigateur ; si elle n’est pas disponible, tourne simplement le téléphone.
 - Ouvrir ou fermer la porte de garage : bouton 🚪 ou touche G.
 - Ouvrir la marque et la personnalisation : bouton 🎨 ou touche B.
 - Interaction près d’une station : touche E, ou utilisation des boutons du bas.

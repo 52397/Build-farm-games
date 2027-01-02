@@ -28,6 +28,7 @@
   let yaw = 0;
   let pitch = 0.12;
   let cameraMode = 'third';
+  let landscapeMode = false;
   let started = false;
   let activePanel = null;
   let nearestStation = null;
@@ -88,7 +89,7 @@
   }
 
   function addCylinder(parent, radius, height, color, x, y, z, rotationZ) {
-    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, height, 18), material(color));
+    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, height, 32), material(color));
     mesh.position.set(x, y, z);
     if (rotationZ) mesh.rotation.z = rotationZ;
     mesh.castShadow = true;
@@ -98,7 +99,7 @@
   }
 
   function addSphere(parent, radius, color, x, y, z) {
-    const mesh = new THREE.Mesh(new THREE.SphereGeometry(radius, 16, 12), material(color));
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(radius, 32, 24), material(color));
     mesh.position.set(x, y, z);
     mesh.castShadow = true;
     parent.add(mesh);
@@ -356,7 +357,7 @@
     const group = new THREE.Group();
     group.position.set(x, y, z);
     parent.add(group);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.045, 8, 24), material(0x111827));
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.045, 12, 32), material(0x111827));
     group.add(ring);
     const glowMaterial = new THREE.MeshStandardMaterial({
       color: color,
@@ -364,7 +365,7 @@
       emissiveIntensity: 2.0,
       roughness: 0.25
     });
-    const glow = new THREE.Mesh(new THREE.TorusGeometry(radius * 0.78, 0.025, 6, 24), glowMaterial);
+    const glow = new THREE.Mesh(new THREE.TorusGeometry(radius * 0.78, 0.025, 8, 32), glowMaterial);
     glow.position.z = 0.02;
     group.add(glow);
     for (let index = 0; index < 5; index += 1) {
@@ -398,7 +399,7 @@
     const middle = start.clone().add(end).multiplyScalar(0.5);
     middle.y -= 0.6;
     const curve = new THREE.QuadraticBezierCurve3(start, middle, end);
-    const wire = new THREE.Mesh(new THREE.TubeGeometry(curve, 24, 0.025, 5, false), material(0x27272a));
+    const wire = new THREE.Mesh(new THREE.TubeGeometry(curve, 32, 0.025, 8, false), material(0x27272a));
     parent.add(wire);
     const colors = [0xffd166, 0xf97316, 0x22d3ee, 0xa78bfa];
     for (let index = 0; index <= count; index += 1) {
@@ -410,7 +411,7 @@
         emissiveIntensity: 1.6,
         roughness: 0.25
       });
-      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), bulbMaterial);
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.09, 16, 12), bulbMaterial);
       bulb.position.copy(point);
       bulb.position.y -= 0.12;
       parent.add(bulb);
@@ -495,10 +496,54 @@
     playerLimbs.rightLeg.rotation.x += (target - playerLimbs.rightLeg.rotation.x) * Math.min(1, dt * 10);
   }
 
+  function resizeRenderer() {
+    const container = $('scene');
+    const width = container.clientWidth;
+    const height = container.clientHeight;
+    if (!width || !height) return;
+    camera.aspect = width / height;
+    camera.updateProjectionMatrix();
+    renderer.setSize(width, height);
+  }
+
+  async function toggleLandscapeMode() {
+    if (!landscapeMode) {
+      try {
+        if (document.documentElement.requestFullscreen && !document.fullscreenElement) {
+          await document.documentElement.requestFullscreen();
+        }
+      } catch (error) {
+        showToast('Tourne ton téléphone en horizontal pour jouer en paysage');
+        return;
+      }
+      try {
+        if (!screen.orientation || !screen.orientation.lock) throw new Error('Orientation non supportée');
+        await screen.orientation.lock('landscape');
+        landscapeMode = true;
+        $('landscape-btn').textContent = '📱';
+        showToast('Mode horizontal activé');
+      } catch (error) {
+        showToast('Tourne ton téléphone en horizontal pour jouer en paysage');
+      }
+      setTimeout(resizeRenderer, 300);
+    } else {
+      try {
+        if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock();
+        if (document.fullscreenElement && document.exitFullscreen) await document.exitFullscreen();
+      } catch (error) {
+        return;
+      }
+      landscapeMode = false;
+      $('landscape-btn').textContent = '🔄';
+      showToast('Mode vertical activé');
+      setTimeout(resizeRenderer, 300);
+    }
+  }
+
   function setupThree() {
     const container = $('scene');
     renderer = new THREE.WebGLRenderer({ antialias: true });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 3));
     renderer.setSize(container.clientWidth, container.clientHeight);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -547,13 +592,7 @@
     addTree(18, 11, 1.3);
     addTree(0, -19, 1.1);
 
-    window.addEventListener('resize', function () {
-      const width = container.clientWidth;
-      const height = container.clientHeight;
-      camera.aspect = width / height;
-      camera.updateProjectionMatrix();
-      renderer.setSize(width, height);
-    });
+    window.addEventListener('resize', resizeRenderer);
 
     renderer.domElement.addEventListener('pointerdown', function (event) {
       dragPointer = event.pointerId;
@@ -753,12 +792,12 @@
     createStation('sales', 'VENTE', 6, 2, 3, 0xe9c46a, '💰 Comptoir de vente : vends ton tracteur');
     createStation('management', 'GÉRER', 6, -4, 3, 0x8e7dbe, '🏭 Bureau : entrepôt, automatisation et filières');
 
-    const platform = new THREE.Mesh(new THREE.CylinderGeometry(3.1, 3.1, 0.25, 32), material(0x6c757d));
+    const platform = new THREE.Mesh(new THREE.CylinderGeometry(3.1, 3.1, 0.25, 64), material(0x6c757d));
     platform.position.set(0, 0.12, -6);
     platform.receiveShadow = true;
     scene.add(platform);
     const platformRing = new THREE.Mesh(
-      new THREE.TorusGeometry(3.0, 0.06, 8, 32),
+      new THREE.TorusGeometry(3.0, 0.06, 12, 48),
       new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x38bdf8, emissiveIntensity: 1.4, roughness: 0.3 })
     );
     platformRing.rotation.x = Math.PI / 2;
@@ -821,7 +860,7 @@
     const curve = new THREE.CatmullRomCurve3(points.map(function (point) {
       return new THREE.Vector3(point[0], point[1], point[2]);
     }));
-    const hose = new THREE.Mesh(new THREE.TubeGeometry(curve, 18, radius || 0.05, 6, false), material(color || 0x212529));
+    const hose = new THREE.Mesh(new THREE.TubeGeometry(curve, 32, radius || 0.05, 10, false), material(color || 0x212529));
     hose.castShadow = true;
     parent.add(hose);
     return hose;
@@ -978,7 +1017,7 @@
       addBox(tractorGroup, 0.08, 0.08, 1.0, 0x6c757d, 0.3, 1.05, 0.75);
     } else if (id === 'steering') {
       addCylinder(tractorGroup, 0.06, 0.85, 0x495057, 0, 1.65, 0.05, 0);
-      const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.06, 8, 20), material(0x212529));
+      const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.06, 12, 32), material(0x212529));
       wheel.position.set(0, 2.05, 0.05);
       wheel.rotation.x = Math.PI / 2;
       wheel.castShadow = true;
@@ -1277,6 +1316,7 @@
   function renderHelpPanel() {
     return '<p class="panel-intro">Objectif : bâtir ton empire agricole, du tracteur tondeuse jusqu’aux avions.</p><div class="card-list">' +
       '<article class="game-card"><h3>🎮 Se déplacer</h3><p>Utilise le joystick tactile ou ZQSD/WASD. Glisse sur l’écran 3D pour regarder autour de toi.</p></article>' +
+      '<article class="game-card"><h3>🔄 Horizontal et maillage HD</h3><p>Utilise le bouton 🔄 ou la touche L pour pivoter le jeu en mode horizontal. Les cylindres, sphères, cables et anneaux sont en maillage haute définition.</p></article>' +
       '<article class="game-card"><h3>🚪 Garage et livraisons</h3><p>Ouvre la porte avec le bouton 🚪 ou la touche G. Les colis et camions arrivent à l’extérieur avant d’entrer.</p></article>' +
       '<article class="game-card"><h3>🎨 Marque</h3><p>Utilise le bouton 🎨 pour créer un profil local, importer une photo de logo, choisir les couleurs, la peinture et les autocollants.</p></article>' +
       '<article class="game-card"><h3>🔧 Fabriquer</h3><p>Commande chaque pièce, attends sa livraison, puis pose-la à la main. Les bras robotiques agissent avec l’automatisation.</p></article>' +
@@ -1479,6 +1519,7 @@
       showToast('Commence par 🎨 ta marque, puis commande une pièce.');
     });
     $('help-btn').addEventListener('click', function () { openPanel('help'); });
+    $('landscape-btn').addEventListener('click', toggleLandscapeMode);
     $('camera-btn').addEventListener('click', toggleCamera);
     $('door-btn').addEventListener('click', toggleDoor);
     $('brand-btn').addEventListener('click', function () { openPanel('brand'); });
@@ -1494,6 +1535,7 @@
     window.addEventListener('keydown', function (event) {
       keys[event.code] = true;
       if (event.code === 'KeyC') toggleCamera();
+      if (event.code === 'KeyL') toggleLandscapeMode();
       if (event.code === 'KeyG') toggleDoor();
       if (event.code === 'KeyB') openPanel('brand');
       if (event.code === 'Escape') closePanel();
