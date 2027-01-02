@@ -684,7 +684,7 @@
     const group = new THREE.Group();
     group.position.set(x, 0, z);
     scene.add(group);
-    addBox(group, 2.1, 1.0, 1.1, color, 0, 0.5, 0);
+    addDesk(group, color);
     addBox(group, 1.25, 0.8, 0.12, 0x111827, 0, 1.45, 0);
     const screen = new THREE.Mesh(
       new THREE.PlaneGeometry(1.1, 0.65),
@@ -693,7 +693,34 @@
     screen.position.set(0, 1.45, 0.07);
     group.add(screen);
     addBox(group, 0.15, 0.8, 0.15, 0x495057, 0, 1.0, 0);
-    addBox(group, 1.0, 0.08, 0.32, 0x374151, 0, 1.02, 0.45);
+    addKeyboard(group, 0, 1.12, 0.45);
+    addBox(group, 0.18, 0.08, 0.28, 0x6c757d, 0.75, 1.1, 0.45);
+    addBox(group, 0.45, 0.02, 0.3, 0xf8f9fa, -0.65, 1.09, 0.25);
+    addCylinder(group, 0.12, 0.25, 0xe76f51, -0.75, 1.2, -0.25, 0);
+    const mugHandle = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.025, 6, 12), material(0xe76f51));
+    mugHandle.position.set(-0.62, 1.2, -0.25);
+    group.add(mugHandle);
+    if (id === 'parts') {
+      [0xb08968, 0x2a9d8f, 0xe9c46a].forEach(function (binColor, index) {
+        addBox(group, 0.42, 0.32, 0.42, binColor, -0.65 + index * 0.5, 1.25, -0.3);
+        addBox(group, 0.25, 0.12, 0.02, 0xf8f9fa, -0.65 + index * 0.5, 1.27, -0.08);
+      });
+    } else if (id === 'sales') {
+      addBox(group, 0.6, 0.45, 0.4, 0x343a40, 0.65, 1.3, -0.25);
+      const registerScreen = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.45, 0.25),
+        new THREE.MeshBasicMaterial({ map: makeScreenTexture('VENTE', color) })
+      );
+      registerScreen.position.set(0.65, 1.38, -0.04);
+      group.add(registerScreen);
+      for (let index = 0; index < 6; index += 1) {
+        addBox(group, 0.08, 0.04, 0.08, 0xffd166, 0.45 + (index % 3) * 0.12, 1.12, -0.18 + Math.floor(index / 3) * 0.12);
+      }
+    } else if (id === 'management') {
+      addBox(group, 0.35, 0.6, 0.25, 0x243b53, -0.65, 1.35, -0.25);
+      addBox(group, 0.25, 0.35, 0.18, 0x111827, -0.65, 1.75, -0.25);
+      addBox(group, 0.4, 0.02, 0.3, 0xf8f9fa, 0.55, 1.09, 0.2);
+    }
     const stationLight = new THREE.PointLight(color, 0.35, 4);
     stationLight.position.set(0, 2.0, 0.5);
     group.add(stationLight);
@@ -713,6 +740,11 @@
     const arm2 = addBox(group, 0.2, 1.4, 0.2, 0xf4a261, side * 0.6, 1.9, 0);
     arm2.rotation.z = -side * 0.8;
     const claw = addBox(group, 0.5, 0.15, 0.25, 0x6c757d, side * 1.0, 2.4, 0);
+    addSphere(group, 0.22, 0x495057, 0, 1.1, 0);
+    addSphere(group, 0.18, 0x6c757d, side * 0.6, 1.9, 0);
+    addBox(group, 0.12, 0.35, 0.12, 0x495057, side * 0.85, 2.25, -0.12);
+    addBox(group, 0.12, 0.35, 0.12, 0x495057, side * 1.15, 2.25, 0.12);
+    addHose(group, [[0, 0.3, 0], [side * 0.2, 1.0, 0], [side * 0.6, 1.9, 0], [side * 1.0, 2.4, 0]], 0x212529, 0.04);
     robotArms.push({ group: group, arm1: arm1, arm2: arm2, claw: claw, side: side });
   }
 
@@ -781,12 +813,98 @@
     });
   }
 
+  function addBolt(parent, x, y, z, color) {
+    return addCylinder(parent, 0.06, 0.09, color || 0x6c757d, x, y, z, Math.PI / 2);
+  }
+
+  function addHose(parent, points, color, radius) {
+    const curve = new THREE.CatmullRomCurve3(points.map(function (point) {
+      return new THREE.Vector3(point[0], point[1], point[2]);
+    }));
+    const hose = new THREE.Mesh(new THREE.TubeGeometry(curve, 18, radius || 0.05, 6, false), material(color || 0x212529));
+    hose.castShadow = true;
+    parent.add(hose);
+    return hose;
+  }
+
+  function addGear(parent, radius, width, color, x, y, z, rotationZ) {
+    const group = new THREE.Group();
+    group.position.set(x, y, z);
+    if (rotationZ) group.rotation.z = rotationZ;
+    parent.add(group);
+    addCylinder(group, radius, width, color, 0, 0, 0, 0);
+    for (let index = 0; index < 12; index += 1) {
+      const angle = index * Math.PI / 6;
+      const tooth = addBox(
+        group,
+        0.08,
+        width + 0.02,
+        0.12,
+        color,
+        Math.cos(angle) * radius,
+        Math.sin(angle) * radius,
+        0
+      );
+      tooth.rotation.z = angle;
+    }
+    addCylinder(group, radius * 0.3, width + 0.04, 0x495057, 0, 0, 0, 0);
+    return group;
+  }
+
+  function addKeyboard(parent, x, y, z) {
+    const group = new THREE.Group();
+    group.position.set(x, y, z);
+    parent.add(group);
+    addBox(group, 1.0, 0.06, 0.36, 0x374151, 0, 0, 0);
+    for (let row = 0; row < 3; row += 1) {
+      for (let column = 0; column < 8; column += 1) {
+        addBox(group, 0.09, 0.035, 0.08, 0x9ca3af, -0.39 + column * 0.11, 0.05, -0.1 + row * 0.1);
+      }
+    }
+    return group;
+  }
+
+  function addDesk(parent, color) {
+    addBox(parent, 2.1, 0.15, 1.1, color, 0, 1.0, 0);
+    [-0.9, 0.9].forEach(function (x) {
+      [-0.4, 0.4].forEach(function (z) {
+        addBox(parent, 0.12, 0.9, 0.12, 0x495057, x, 0.45, z);
+      });
+    });
+    addBox(parent, 0.62, 0.72, 0.9, 0x6c757d, 0.65, 0.42, 0);
+    [0.2, 0.45, 0.7].forEach(function (y) {
+      addBox(parent, 0.5, 0.18, 0.05, 0xadb5bd, 0.65, y, 0.48);
+      addBox(parent, 0.22, 0.04, 0.06, 0x495057, 0.65, y, 0.52);
+    });
+  }
+
   function addWheel(parent, radius, width, x, y, z) {
     addCylinder(parent, radius, width, 0x212529, x, y, z, Math.PI / 2);
     addCylinder(parent, radius * 0.55, width + 0.02, 0xadb5bd, x, y, z, Math.PI / 2);
+    addCylinder(parent, radius * 0.4, width + 0.01, 0x6c757d, x, y, z, Math.PI / 2);
     addCylinder(parent, radius * 0.22, width + 0.04, 0x495057, x, y, z, Math.PI / 2);
-    for (let index = 0; index < 8; index += 1) {
-      const angle = index * Math.PI / 4;
+    for (let index = 0; index < 5; index += 1) {
+      const spoke = addBox(parent, width + 0.04, 0.06, radius * 0.75, 0xadb5bd, x, y, z);
+      spoke.rotation.x = index * Math.PI * 2 / 5;
+    }
+    [-1, 1].forEach(function (side) {
+      const faceX = x + side * (width / 2 + 0.03);
+      for (let index = 0; index < 6; index += 1) {
+        const angle = index * Math.PI / 3;
+        addCylinder(
+          parent,
+          0.04,
+          0.1,
+          0x495057,
+          faceX,
+          y + Math.cos(angle) * radius * 0.35,
+          z + Math.sin(angle) * radius * 0.35,
+          Math.PI / 2
+        );
+      }
+    });
+    for (let index = 0; index < 12; index += 1) {
+      const angle = index * Math.PI / 6;
       const tread = addBox(
         parent,
         width + 0.06,
@@ -810,6 +928,17 @@
         addBox(tractorGroup, 1.8, 0.2, 0.25, 0x6c757d, 0, 0.55, z);
       });
       addBox(tractorGroup, 1.2, 0.18, 1.4, 0x343a40, 0, 0.72, 0.2);
+      [-1.8, 1.8].forEach(function (z) {
+        [-0.8, 0.8].forEach(function (x) {
+          addBox(tractorGroup, 0.35, 0.15, 0.35, 0x6c757d, x, 0.75, z);
+          addBolt(tractorGroup, x, 0.85, z, 0xadb5bd);
+        });
+      });
+      for (let z = -1.5; z <= 1.5; z += 0.6) {
+        addCylinder(tractorGroup, 0.05, 0.27, 0x212529, -0.8, 0.55, z, Math.PI / 2);
+        addCylinder(tractorGroup, 0.05, 0.27, 0x212529, 0.8, 0.55, z, Math.PI / 2);
+      }
+      addHose(tractorGroup, [[-0.95, 0.7, -1.5], [-1.05, 0.65, -0.5], [-0.95, 0.7, 0.8], [-0.8, 0.75, 1.5]], 0x212529, 0.04);
     } else if (id === 'engine') {
       addBox(tractorGroup, 1.3, 1.0, 1.3, 0x343a40, 0, 1.25, -1.25);
       addBox(tractorGroup, 1.1, 0.25, 1.1, 0x495057, 0, 1.85, -1.25);
@@ -819,6 +948,15 @@
       addCylinder(tractorGroup, 0.12, 0.9, 0x212529, 0.45, 2.1, -1.6, 0);
       const fan = addCylinder(tractorGroup, 0.35, 0.15, 0x6c757d, 0, 1.3, -1.95, 0);
       fan.rotation.x = Math.PI / 2;
+      for (let z = -1.75; z <= -0.75; z += 0.2) {
+        addBox(tractorGroup, 0.05, 0.75, 0.08, 0x6c757d, -0.68, 1.25, z);
+        addBox(tractorGroup, 0.05, 0.75, 0.08, 0x6c757d, 0.68, 1.25, z);
+      }
+      addGear(tractorGroup, 0.25, 0.12, 0xadb5bd, 0.72, 1.1, -1.25, Math.PI / 2);
+      addHose(tractorGroup, [[-0.4, 1.9, -1.25], [-0.75, 1.6, -1.0], [-0.75, 1.1, -0.6], [-0.4, 0.95, -0.4]], 0x212529, 0.045);
+      addHose(tractorGroup, [[0.4, 1.9, -1.25], [0.75, 1.55, -1.0], [0.75, 1.1, -0.6], [0.4, 0.95, -0.4]], 0xe76f51, 0.04);
+      addCylinder(tractorGroup, 0.12, 0.12, 0xffd166, -0.35, 2.0, -1.0, 0);
+      addBox(tractorGroup, 0.5, 0.25, 0.02, 0xffd166, 0, 1.3, -1.92);
     } else if (id === 'wheelsFront') {
       addWheel(tractorGroup, 0.48, 0.32, -1.15, 0.58, -1.25);
       addWheel(tractorGroup, 0.48, 0.32, 1.15, 0.58, -1.25);
@@ -830,6 +968,14 @@
       addBox(tractorGroup, 0.85, 0.85, 0.18, 0x6d3b2c, 0, 1.75, 1.1);
       addBox(tractorGroup, 0.55, 0.25, 0.18, 0x8d5a43, 0, 2.2, 1.1);
       addBox(tractorGroup, 0.6, 0.15, 0.6, 0x343a40, 0, 1.15, 0.75);
+      addBox(tractorGroup, 0.7, 0.03, 0.03, 0xd9a066, 0, 1.46, 0.45);
+      addBox(tractorGroup, 0.7, 0.03, 0.03, 0xd9a066, 0, 1.46, 1.05);
+      addBox(tractorGroup, 0.03, 0.6, 0.03, 0xd9a066, -0.35, 1.75, 1.0);
+      addBox(tractorGroup, 0.03, 0.6, 0.03, 0xd9a066, 0.35, 1.75, 1.0);
+      addCylinder(tractorGroup, 0.04, 0.5, 0x495057, 0.55, 1.2, 0.75, Math.PI / 2);
+      addSphere(tractorGroup, 0.08, 0x212529, 0.8, 1.2, 0.75);
+      addBox(tractorGroup, 0.08, 0.08, 1.0, 0x6c757d, -0.3, 1.05, 0.75);
+      addBox(tractorGroup, 0.08, 0.08, 1.0, 0x6c757d, 0.3, 1.05, 0.75);
     } else if (id === 'steering') {
       addCylinder(tractorGroup, 0.06, 0.85, 0x495057, 0, 1.65, 0.05, 0);
       const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.06, 8, 20), material(0x212529));
@@ -840,14 +986,24 @@
       addBox(tractorGroup, 0.65, 0.05, 0.05, 0x6c757d, 0, 2.05, 0.05);
       addBox(tractorGroup, 0.05, 0.05, 0.65, 0x6c757d, 0, 2.05, 0.05);
       addCylinder(tractorGroup, 0.1, 0.12, 0xffd166, 0, 2.05, 0.05, 0);
+      addCylinder(tractorGroup, 0.18, 0.25, 0x212529, 0, 1.25, 0.05, 0);
+      addSphere(tractorGroup, 0.08, 0xffd166, 0, 2.05, 0.05);
+      addCylinder(tractorGroup, 0.035, 0.35, 0x495057, 0.25, 1.75, 0.05, Math.PI / 2);
+      addSphere(tractorGroup, 0.06, 0xe76f51, 0.43, 1.75, 0.05);
     } else if (id === 'transmission') {
       addBox(tractorGroup, 0.65, 0.45, 1.6, 0xadb5bd, 0, 0.95, 0.15);
       const shaft = addCylinder(tractorGroup, 0.15, 1.8, 0x6c757d, 0, 0.85, 0.15, 0);
       shaft.rotation.x = Math.PI / 2;
       [-0.45, 0, 0.45].forEach(function (z) {
-        const gear = addCylinder(tractorGroup, 0.24, 0.16, 0xffd166, 0.42, 1.0, z + 0.15, Math.PI / 2);
-        gear.rotation.y = Math.PI / 2;
+        addGear(tractorGroup, 0.24, 0.16, 0xffd166, 0.42, 1.0, z + 0.15, Math.PI / 2);
       });
+      addBox(tractorGroup, 0.08, 0.35, 1.4, 0x6c757d, -0.36, 0.95, 0.15);
+      addBox(tractorGroup, 0.08, 0.35, 1.4, 0x6c757d, 0.36, 0.95, 0.15);
+      [-0.5, 0.5].forEach(function (z) {
+        addBolt(tractorGroup, -0.36, 1.15, z, 0xadb5bd);
+        addBolt(tractorGroup, 0.36, 1.15, z, 0xadb5bd);
+      });
+      addHose(tractorGroup, [[0.2, 0.8, -0.5], [0.45, 0.65, -0.2], [0.45, 0.65, 0.5], [0.2, 0.8, 0.8]], 0x212529, 0.04);
     } else if (id === 'body') {
       addBox(tractorGroup, 1.45, 0.55, 1.9, branding.bodyColor, 0, 1.15, -0.75);
       addBox(tractorGroup, 2.7, 0.18, 1.2, branding.bodyColor, 0, 1.15, 1.25);
@@ -857,6 +1013,17 @@
       }
       addSphere(tractorGroup, 0.12, 0xfff3b0, -0.45, 1.25, -1.72);
       addSphere(tractorGroup, 0.12, 0xfff3b0, 0.45, 1.25, -1.72);
+      for (let index = 0; index < 4; index += 1) {
+        addBox(tractorGroup, 0.18, 0.03, 0.35, 0x243b53, -0.45 + index * 0.3, 1.44, -1.35);
+      }
+      [-1, 1].forEach(function (side) {
+        addCylinder(tractorGroup, 0.035, 0.45, 0x495057, side * 0.85, 1.65, -0.25, Math.PI / 2);
+        addBox(tractorGroup, 0.18, 0.25, 0.08, 0x243b53, side * 1.05, 1.65, -0.25);
+      });
+      addCylinder(tractorGroup, 0.09, 1.0, 0x495057, 0.8, 1.75, 1.4, 0);
+      addCylinder(tractorGroup, 0.12, 0.12, 0x212529, 0.8, 2.28, 1.4, 0);
+      addBox(tractorGroup, 0.6, 0.25, 0.05, 0xf8f9fa, 0, 0.75, -1.85);
+      addBox(tractorGroup, 0.45, 0.08, 0.06, 0x243b53, 0, 0.75, -1.88);
       const logo = new THREE.Mesh(
         new THREE.PlaneGeometry(1.0, 0.5),
         new THREE.MeshBasicMaterial({ map: makeLogoTexture(), transparent: true, side: THREE.DoubleSide })

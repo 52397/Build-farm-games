@@ -9,7 +9,8 @@ Prototype de jeu 3D web dans lequel on commence dans un garage, on commande les 
 - Vues à la première et à la troisième personne.
 - Commandes tactiles, joystick et clavier ZQSD/WASD.
 - Interface adaptable au portrait et au paysage.
-- Huit pièces détaillées à commander et poser individuellement.
+- Huit pièces très détaillées à commander et poser individuellement : boulons, cables, engrenages, jantes et carrosserie customisable.
+- Bureaux et stations détaillés avec tiroirs, claviers à touches, écrans, caisse enregistreuse et accessoires d’atelier.
 - Livraisons animées : colis pour les petites pièces et camion pour les grandes pièces.
 - Vente possible après au moins six pièces posées sur huit.
 - Argent, ventes, entrepôts de plus en plus grands et capacité de stock.
