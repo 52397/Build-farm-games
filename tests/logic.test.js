@@ -31,6 +31,8 @@ function placeParts(state, count) {
   assert.equal(logic.inventoryCount(state), 0);
   assert.equal(logic.canSell(state), false);
   assert.deepEqual(state.deliveries, {});
+  assert.deepEqual(state.missionCounts, {});
+  assert.equal(logic.completedMissions(state), 0);
   assert.equal(state.branding.bodyColor, '#2a9d8f');
   assert.equal(state.display.toneMapping, 'aces');
   assert.equal(state.display.toneMappingExposure, 1.15);
@@ -127,6 +129,33 @@ function placeParts(state, count) {
   assert.equal(logic.startProduction(state, 'tools', 0).ok, true);
   assert.equal(logic.tickProductions(state, 7999).length, 0);
   assert.equal(logic.tickProductions(state, 8000).length, 1);
+}
+
+{
+  const state = logic.createInitialState();
+  state.placed = ['chassis'];
+  assert.equal(logic.completeMission(state, 'field').ok, false);
+  assert.equal(logic.completeMission(state, 'unknown').ok, false);
+  state.placed = logic.PARTS.slice(0, 6).map(function (part) { return part.id; });
+  const moneyBeforeMission = state.money;
+  const result = logic.completeMission(state, 'field');
+  assert.equal(result.ok, true);
+  assert.equal(result.reward, 2000);
+  assert.equal(state.money, moneyBeforeMission + 2000);
+  assert.equal(state.totalEarned, 2000);
+  assert.deepEqual(state.placed, []);
+  assert.equal(state.missionCounts.field, 1);
+  assert.equal(logic.completedMissions(state), 1);
+  state.placed = logic.PARTS.slice(0, 7).map(function (part) { return part.id; });
+  assert.equal(logic.completeMission(state, 'harvest').ok, true);
+  assert.equal(logic.completedMissions(state), 2);
+  state.placed = logic.PARTS.map(function (part) { return part.id; });
+  assert.equal(logic.completeMission(state, 'village').reward, 3600);
+  assert.equal(logic.completedMissions(state), 3);
+  const enterprise = logic.createInitialState();
+  enterprise.missionCounts.field = 1;
+  enterprise.money = 5000;
+  assert.equal(logic.upgradeWarehouse(enterprise).ok, true);
 }
 
 {

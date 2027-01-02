@@ -558,6 +558,12 @@ button {
   #action-bar button {
     flex: 1;
     min-width: 0;
+    padding-right: 3px;
+    padding-left: 3px;
+  }
+
+  #action-bar small {
+    font-size: 9px;
   }
 
   #joystick,

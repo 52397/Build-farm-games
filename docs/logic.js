@@ -55,6 +55,33 @@
     }
   ];
 
+  const MISSIONS = [
+    {
+      id: 'field',
+      name: 'Labourer le champ',
+      emoji: '🌾',
+      description: 'Utilise ton tracteur pour labourer le grand champ à l’ouest.',
+      requiredParts: 6,
+      reward: 2000
+    },
+    {
+      id: 'harvest',
+      name: 'Transporter la récolte',
+      emoji: '🚜',
+      description: 'Porte la récolte jusqu’au point de ramassage à l’est.',
+      requiredParts: 7,
+      reward: 2800
+    },
+    {
+      id: 'village',
+      name: 'Livrer au village',
+      emoji: '🏘️',
+      description: 'Mène ton tracteur jusqu’à la route du village au sud.',
+      requiredParts: 8,
+      reward: 3600
+    }
+  ];
+
   const MIN_PARTS_TO_SELL = 6;
   const AUTOMATION_COST = 2500;
   const STICKERS = ['none', 'star', 'stripes'];
@@ -72,6 +99,7 @@
       automationEnabled: false,
       unlockedLines: [],
       productions: {},
+      missionCounts: {},
       totalEarned: 0,
       profile: { name: '' },
       branding: {
@@ -96,6 +124,17 @@
     return PRODUCT_LINES.find(function (line) { return line.id === id; });
   }
 
+  function getMission(id) {
+    return MISSIONS.find(function (mission) { return mission.id === id; });
+  }
+
+  function completedMissions(state) {
+    return Object.keys(state.missionCounts || {}).reduce(function (total, id) {
+      const count = Number(state.missionCounts[id]);
+      return total + (getMission(id) && Number.isFinite(count) ? Math.max(0, count) : 0);
+    }, 0);
+  }
+
   function inventoryCount(state) {
     return Object.keys(state.inventory).reduce(function (total, id) {
       return total + state.inventory[id];
@@ -113,8 +152,8 @@
   }
 
   function warehouseUpgradeRequirement(state) {
-    if (state.warehouseLevel === 1) return { sales: 1, label: '1 tracteur vendu' };
-    if (state.warehouseLevel === 2) return { sales: 3, label: '3 tracteurs vendus' };
+    if (state.warehouseLevel === 1) return { sales: 1, label: '1 tracteur vendu ou mission terminée' };
+    if (state.warehouseLevel === 2) return { sales: 3, label: '3 tracteurs vendus ou missions terminées' };
     return null;
   }
 
@@ -193,11 +232,29 @@
     return { ok: true, message: 'Tracteur vendu ! +' + reward + ' €', reward: reward };
   }
 
+  function completeMission(state, id) {
+    const mission = getMission(id);
+    if (!mission) return { ok: false, message: 'Mission inconnue.' };
+    if (state.placed.length < mission.requiredParts) {
+      return { ok: false, message: 'Il faut au moins ' + mission.requiredParts + ' pièces posées pour cette mission.' };
+    }
+    state.missionCounts = state.missionCounts || {};
+    state.missionCounts[id] = (Number(state.missionCounts[id]) || 0) + 1;
+    state.money += mission.reward;
+    state.totalEarned += mission.reward;
+    state.placed = [];
+    return {
+      ok: true,
+      message: 'Mission ' + mission.name + ' terminée ! +' + mission.reward + ' €',
+      reward: mission.reward
+    };
+  }
+
   function upgradeWarehouse(state) {
     const cost = warehouseUpgradeCost(state);
     if (cost === null) return { ok: false, message: 'Entrepôt déjà au niveau maximal.' };
     const requirement = warehouseUpgradeRequirement(state);
-    if (state.sales < requirement.sales) {
+    if (state.sales + completedMissions(state) < requirement.sales) {
       return { ok: false, message: 'Il faut ' + requirement.label + ' pour agrandir.' };
     }
     if (state.money < cost) return { ok: false, message: 'Argent insuffisant pour agrandir.' };
@@ -226,7 +283,7 @@
   }
 
   function lineRequirementMet(state, line) {
-    if (state.sales < (line.requiresSales || 0)) return false;
+    if (state.sales + completedMissions(state) < (line.requiresSales || 0)) return false;
     if (line.requiresLine && !state.unlockedLines.includes(line.requiresLine)) return false;
     if (line.requiresWarehouse && state.warehouseLevel < line.requiresWarehouse) return false;
     return true;
@@ -234,7 +291,7 @@
 
   function lineRequirementLabel(line) {
     const labels = [];
-    if (line.requiresSales) labels.push(line.requiresSales + ' tracteur(s) vendu(s)');
+    if (line.requiresSales) labels.push(line.requiresSales + ' vente(s) ou mission(s) terminée(s)');
     if (line.requiresLine) labels.push(getLine(line.requiresLine).name + ' débloquée');
     if (line.requiresWarehouse) labels.push('entrepôt niveau ' + line.requiresWarehouse);
     return labels.join(' + ');
@@ -332,6 +389,7 @@
   return {
     PARTS: PARTS,
     PRODUCT_LINES: PRODUCT_LINES,
+    MISSIONS: MISSIONS,
     STICKERS: STICKERS,
     TONE_MAPPINGS: TONE_MAPPINGS,
     MIN_PARTS_TO_SELL: MIN_PARTS_TO_SELL,
@@ -339,6 +397,8 @@
     createInitialState: createInitialState,
     getPart: getPart,
     getLine: getLine,
+    getMission: getMission,
+    completedMissions: completedMissions,
     inventoryCount: inventoryCount,
     warehouseCapacity: warehouseCapacity,
     warehouseUpgradeCost: warehouseUpgradeCost,
@@ -350,6 +410,7 @@
     tickDeliveries: tickDeliveries,
     placePart: placePart,
     sellTractor: sellTractor,
+    completeMission: completeMission,
     upgradeWarehouse: upgradeWarehouse,
     buyAutomation: buyAutomation,
     toggleAutomation: toggleAutomation,
