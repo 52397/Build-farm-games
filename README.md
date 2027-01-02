@@ -28,7 +28,8 @@ Prototype de jeu 3D web dans lequel on commence dans un garage, on commande les 
 - Automatisation partielle avec bras robotiques qui attendent les livraisons puis posent les pièces une par une.
 - Filières à débloquer : outils agricoles, tracteurs routiers et avions.
 - Productions temporisées avec gains.
-- Profil local, logo texte ou photo de galerie, nuances de peinture de carrosserie et autocollants.
+- Profil local, logo texte ou photo de galerie, autocollants et palette de carrosserie **chaude, sombre, vive et classique**.
+- Ambiances de ciel légères : journée, coucher de soleil chaud, nuit sombre et néon vif, sans image HDRI lourde.
 - Sauvegarde locale dans le navigateur.
 - Installation possible sur Android via Chrome lorsque le jeu est hébergé en HTTPS.
 
@@ -55,7 +56,8 @@ Tu peux aussi ouvrir `docs/index.html` directement, mais le service worker et l�
 - Monter ou descendre du tracteur : bouton **Conduire** ou touche F. Pendant la conduite, ZQSD/flèches ou joystick pour rouler et tourner ; les roues tournent avec la vitesse.
 - Basculer le mode graphique : bouton **Mode 3 Go** ou **Mode normal** dans le HUD.
 - Pivoter en mode horizontal ou vertical : bouton **Horizontal** sur le côté droit ou touche L. Cette fonction utilise le plein écran et le verrouillage d’orientation du navigateur ; si elle n’est pas disponible, tourne simplement le téléphone.
-- Peindre la carrosserie : bouton **Peinture** en bas, choisir une nuance puis **Appliquer la peinture**.
+- Peindre la carrosserie : bouton **Peinture** en bas, choisir une teinte **chaude, sombre, vive ou classique** puis **Appliquer la peinture**.
+- Choisir l’ambiance du ciel : section **Affichage 3D**, menu **Ambiance du ciel**.
 - Régler le tone mapping et la performance : bouton **Peinture** ou 🎨, section **Affichage 3D, tone mapping et performance**, puis **Appliquer l’affichage**.
 - Ouvrir ou fermer la porte de garage : bouton 🚪 ou touche G. La porte ouverte permet de sortir explorer la map.
 - Choisir une mission : bouton **Missions** ou tableau **MISSIONS** dans le garage. Sors ensuite avec le tracteur jusqu’au marqueur, clique sur **Atteler l’outil**, puis **Terminer la mission**. Le choix et l’annulation sont réservés au garage.
@@ -70,7 +72,7 @@ npm test
 npm run check
 ```
 
-Les tests couvrent les livraisons par colis et camion, la commande et la pose des pièces, le minimum de vente, le choix des missions, les outils et attelages, leurs récompenses, les agrandissements, l’automatisation, le déblocage des filières, les productions, le profil local, la personnalisation de marque, le tone mapping et les réglages de qualité graphique.
+Les tests couvrent les livraisons par colis et camion, la commande et la pose des pièces, le minimum de vente, le choix des missions, les outils et attelages, leurs récompenses, les agrandissements, l’automatisation, le déblocage des filières, les productions, le profil local, la personnalisation de marque, le tone mapping, les ambiances de ciel et les réglages de qualité graphique.
 
 ## Installer sur un Samsung
 

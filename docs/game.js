@@ -55,6 +55,12 @@
     harvest: { x: 38, z: 28, axis: 'x' },
     village: { x: 0, z: 58, axis: 'z' }
   };
+  const SKY_PRESETS = {
+    day: { background: 0x8ecae6, fog: 0x8ecae6 },
+    sunset: { background: 0xf4a261, fog: 0xe76f51 },
+    night: { background: 0x111827, fog: 0x1f2937 },
+    vivid: { background: 0x7c3aed, fog: 0x22d3ee }
+  };
 
   function loadState() {
     const initial = Logic.createInitialState();
@@ -677,6 +683,14 @@
     }
   }
 
+  function applySkySettings() {
+    if (!scene) return;
+    const mode = state.display && state.display.sky ? state.display.sky : 'day';
+    const preset = SKY_PRESETS[mode] || SKY_PRESETS.day;
+    scene.background = new THREE.Color(preset.background);
+    if (scene.fog) scene.fog.color.setHex(preset.fog);
+  }
+
   function applyDisplaySettings() {
     if (!renderer) return;
     const settings = state.display || Logic.createInitialState().display;
@@ -690,6 +704,7 @@
     renderer.toneMapping = Object.prototype.hasOwnProperty.call(mappings, settings.toneMapping) ? mappings[settings.toneMapping] : THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = settings.toneMappingExposure;
     applyQualitySettings();
+    applySkySettings();
   }
 
   function setupThree() {
@@ -707,6 +722,7 @@
     scene = new THREE.Scene();
     scene.background = new THREE.Color(0x8ecae6);
     scene.fog = new THREE.Fog(0x8ecae6, 36, 85);
+    applySkySettings();
     camera = new THREE.PerspectiveCamera(60, container.clientWidth / container.clientHeight, 0.1, ecoQuality ? 90 : 140);
     clock = new THREE.Clock();
 
@@ -1625,7 +1641,12 @@
     const branding = state.branding;
     const display = state.display || Logic.createInitialState().display;
     const logo = pendingLogoDataUrl === null ? branding.logoDataUrl : pendingLogoDataUrl;
-    const bodyColors = ['#2a9d8f', '#e76f51', '#ffd166', '#2563eb', '#7c3aed', '#f8f9fa'];
+    const bodyColorGroups = [
+      { label: 'Chaudes', colors: [['#ff5a36', 'Rouge chaud'], ['#e76f51', 'Orange chaud'], ['#ffd166', 'Ambre'], ['#ff4f9a', 'Rose chaud']] },
+      { label: 'Sombres', colors: [['#171821', 'Noir'], ['#202a44', 'Bleu nuit'], ['#4a1525', 'Bordeaux'], ['#263b2f', 'Vert forêt']] },
+      { label: 'Vives', colors: [['#00e5ff', 'Cyan vif'], ['#39ff88', 'Vert néon'], ['#ff2fd0', 'Magenta vif'], ['#ffe600', 'Jaune vif']] },
+      { label: 'Classiques', colors: [['#2a9d8f', 'Turquoise'], ['#2563eb', 'Bleu'], ['#7c3aed', 'Violet'], ['#f8f9fa', 'Blanc']] }
+    ];
     const toneOptions = [
       ['aces', 'ACES Filmic — recommandé'],
       ['reinhard', 'Reinhard'],
@@ -1638,15 +1659,23 @@
       ['economique', 'Économique — plus fluide'],
       ['haute', 'Haute qualité']
     ];
+    const skyOptions = [
+      ['day', 'Journée bleue'],
+      ['sunset', 'Coucher de soleil chaud'],
+      ['night', 'Nuit sombre'],
+      ['vivid', 'Néon vif']
+    ];
     let html = '<p class="panel-intro">Peins ta carrosserie, crée ta marque et règle l’affichage 3D. Tout est sauvegardé sur cet appareil.</p><div class="card-list">';
     html += '<article class="game-card" id="paint-section"><h3>🚜 Peinture de la carrosserie</h3>' +
       '<p>Choisis une couleur ou une nuance, puis applique-la au tracteur.</p>' +
       '<label class="field">Couleur de carrosserie<input id="body-color" type="color" value="' + branding.bodyColor + '"></label>' +
-      '<div class="paint-swatches" aria-label="Couleurs de peinture">' +
-      bodyColors.map(function (color) {
-        return '<button class="paint-swatch" type="button" data-action="paint-color" data-color="' + color + '" style="background:' + color + '" aria-label="Choisir la couleur ' + color + '"></button>';
+      bodyColorGroups.map(function (group) {
+        return '<p><strong>' + group.label + '</strong></p><div class="paint-swatches" aria-label="Couleurs ' + group.label + '">' +
+          group.colors.map(function (color) {
+            return '<button class="paint-swatch" type="button" data-action="paint-color" data-color="' + color[0] + '" style="background:' + color[0] + '" title="' + color[1] + '" aria-label="' + color[1] + '"></button>';
+          }).join('') + '</div>';
       }).join('') +
-      '</div><p>La peinture apparaît sur la pièce Carrosserie une fois celle-ci posée.</p>' +
+      '<p>La peinture apparaît sur la pièce Carrosserie une fois celle-ci posée.</p>' +
       '<div class="card-actions"><button class="action-btn" type="button" data-action="save-branding">Appliquer la peinture</button></div></article>';
     html += '<article class="game-card"><h3>👤 Profil local</h3>' +
       '<label class="field">Pseudo<input id="profile-name" maxlength="30" value="' + state.profile.name + '" placeholder="Ton pseudo"></label>' +
@@ -1678,6 +1707,11 @@
         return '<option value="' + option[0] + '" ' + ((display.quality || 'auto') === option[0] ? 'selected' : '') + '>' + option[1] + '</option>';
       }).join('') +
       '</select></label>' +
+      '<label class="field">Ambiance du ciel<select id="sky-mode">' +
+      skyOptions.map(function (option) {
+        return '<option value="' + option[0] + '" ' + ((display.sky || 'day') === option[0] ? 'selected' : '') + '>' + option[1] + '</option>';
+      }).join('') +
+      '</select></label>' +
       '<label class="field">Exposition <output id="tone-exposure-value">' + Number(display.toneMappingExposure).toFixed(2).replace('.', ',') + '</output>' +
       '<input id="tone-exposure" type="range" min="0.5" max="2" step="0.05" value="' + display.toneMappingExposure + '"></label>' +
       '<div class="card-actions"><button class="action-btn" type="button" data-action="save-display">Appliquer l’affichage</button></div></article>';
@@ -1688,7 +1722,7 @@
     return '<p class="panel-intro">Objectif : bâtir ton empire agricole, du tracteur tondeuse jusqu’aux avions.</p><div class="card-list">' +
       '<article class="game-card"><h3>🎮 Se déplacer et conduire</h3><p>Utilise le joystick tactile ou ZQSD/WASD pour marcher. Approche le tracteur puis utilise Conduire ou F ; ZQSD/le joystick fait rouler le tracteur et F en descend.</p></article>' +
       '<article class="game-card"><h3>🔄 Mode horizontal</h3><p>Utilise le bouton Horizontal sur le côté droit ou la touche L. Si le navigateur ne verrouille pas l’orientation, tourne simplement ton téléphone.</p></article>' +
-      '<article class="game-card"><h3>💡 Affichage et performance</h3><p>Ouvre Peinture ou 🎨, puis la section Affichage 3D pour régler le tone mapping, l’exposition et la qualité. Sur mobile, le mode Automatique active automatiquement l’option Économique. Le bouton Mode 3 Go / Mode normal dans le HUD permet de basculer directement.</p></article>' +
+      '<article class="game-card"><h3>💡 Affichage et performance</h3><p>Ouvre Peinture ou 🎨, puis la section Affichage 3D pour régler le tone mapping, l’exposition, la qualité et l’ambiance du ciel. Sur mobile, le mode Automatique active automatiquement l’option Économique. Le bouton Mode 3 Go / Mode normal dans le HUD permet de basculer directement.</p></article>' +
       '<article class="game-card"><h3>🗺️ Missions et attelage</h3><p>Choisis d’abord un contrat au tableau MISSIONS dans le garage. Assemble le tracteur, sors jusqu’au marqueur, attèle l’outil demandé puis termine la mission. Le choix et l’annulation sont réservés au garage.</p></article>' +
       '<article class="game-card"><h3>🚪 Garage et livraisons</h3><p>Ouvre la porte avec le bouton 🚪 ou la touche G. Les colis et camions arrivent à l’extérieur avant d’entrer.</p></article>' +
       '<article class="game-card"><h3>🎨 Peinture et marque</h3><p>Utilise le bouton Peinture en bas pour choisir la couleur de la carrosserie. Le bouton 🎨 ouvre aussi le profil, le logo, les autocollants et le tone mapping.</p></article>' +
@@ -1797,7 +1831,8 @@
       result = Logic.updateDisplaySettings(state, {
         toneMapping: $('tone-mapping').value,
         toneMappingExposure: Number($('tone-exposure').value),
-        quality: $('quality-mode').value
+        quality: $('quality-mode').value,
+        sky: $('sky-mode').value
       });
     } else if (action === 'order') result = Logic.orderPart(state, id, Date.now());
     else if (action === 'place') result = Logic.placePart(state, id);

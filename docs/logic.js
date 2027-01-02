@@ -96,6 +96,7 @@
   const STICKERS = ['none', 'star', 'stripes'];
   const TONE_MAPPINGS = ['none', 'linear', 'reinhard', 'cineon', 'aces'];
   const QUALITY_MODES = ['auto', 'economique', 'haute'];
+  const SKY_MODES = ['day', 'sunset', 'night', 'vivid'];
 
   function createInitialState() {
     return {
@@ -124,7 +125,8 @@
       display: {
         toneMapping: 'aces',
         toneMappingExposure: 1.15,
-        quality: 'auto'
+        quality: 'auto',
+        sky: 'day'
       }
     };
   }
@@ -425,6 +427,9 @@
     if (!QUALITY_MODES.includes(next.quality)) {
       return { ok: false, message: 'Mode de qualité inconnu.' };
     }
+    if (!SKY_MODES.includes(next.sky)) {
+      return { ok: false, message: 'Ambiance de ciel inconnue.' };
+    }
     const exposure = Number(next.toneMappingExposure);
     if (!Number.isFinite(exposure) || exposure < 0.5 || exposure > 2) {
       return { ok: false, message: 'L’exposition doit être comprise entre 0,5 et 2.' };
@@ -448,6 +453,7 @@
     STICKERS: STICKERS,
     TONE_MAPPINGS: TONE_MAPPINGS,
     QUALITY_MODES: QUALITY_MODES,
+    SKY_MODES: SKY_MODES,
     MIN_PARTS_TO_SELL: MIN_PARTS_TO_SELL,
     AUTOMATION_COST: AUTOMATION_COST,
     createInitialState: createInitialState,
