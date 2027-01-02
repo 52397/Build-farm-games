@@ -190,6 +190,10 @@ function placeParts(state, count) {
   assert.equal(state.display.toneMappingExposure, 1.4);
   assert.equal(state.display.quality, 'economique');
   assert.equal(state.display.sky, 'sunset');
+  assert.equal(logic.updateDisplaySettings(state, { sky: 'hdri' }).ok, true);
+  assert.equal(state.display.sky, 'hdri');
+  assert.equal(logic.updateDisplaySettings(state, { sky: 'day' }).ok, true);
+  assert.equal(state.display.sky, 'day');
   assert.equal(logic.updateDisplaySettings(state, { sky: 'unknown' }).ok, false);
   assert.equal(logic.updateDisplaySettings(state, { toneMapping: 'unknown' }).ok, false);
   assert.equal(logic.updateDisplaySettings(state, { quality: 'unknown' }).ok, false);

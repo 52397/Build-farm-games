@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ferme3d-v10';
+const CACHE_NAME = 'ferme3d-v11';
 const APP_SHELL = [
   './',
   './index.html',
@@ -6,7 +6,10 @@ const APP_SHELL = [
   './logic.js',
   './game.js',
   './vendor/three.min.js',
+  './vendor/RGBELoader.js',
   './vendor/THREE-LICENSE.txt',
+  './assets/kloofendal_partly_cloudy_1k.hdr',
+  './assets/SKY-LICENSE.txt',
   './manifest.webmanifest',
   './icons/icon-192.png',
   './icons/icon-512.png'

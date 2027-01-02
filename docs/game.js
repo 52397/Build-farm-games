@@ -7,6 +7,8 @@
 
   let state = loadState();
   let ecoQuality = false;
+  let hdriTexture = null;
+  let hdriLoading = false;
   let lastRenderAt = 0;
   let scene;
   let camera;
@@ -683,9 +685,49 @@
     }
   }
 
+  function loadHDRI() {
+    if (hdriTexture || hdriLoading) return;
+    if (!THREE.RGBELoader) {
+      showToast('Le chargeur HDRI est indisponible. Choisis une ambiance légère.');
+      return;
+    }
+    hdriLoading = true;
+    const loader = new THREE.RGBELoader();
+    function onLoad(texture) {
+      hdriTexture = texture;
+      hdriTexture.mapping = THREE.EquirectangularReflectionMapping;
+      hdriLoading = false;
+      if (state.display && state.display.sky === 'hdri' && scene) {
+        scene.background = hdriTexture;
+        if (scene.fog) scene.fog.color.setHex(0xb8c4bb);
+      }
+    }
+    function onError() {
+      if (loader.type === THREE.HalfFloatType) {
+        loader.setDataType(THREE.UnsignedByteType);
+        loader.load('assets/kloofendal_partly_cloudy_1k.hdr', onLoad, undefined, onError);
+        return;
+      }
+      hdriLoading = false;
+      showToast('Le ciel HDRI n’a pas pu être chargé. Choisis une ambiance légère.');
+    }
+    loader.setDataType(THREE.HalfFloatType);
+    loader.load('assets/kloofendal_partly_cloudy_1k.hdr', onLoad, undefined, onError);
+  }
+
   function applySkySettings() {
     if (!scene) return;
     const mode = state.display && state.display.sky ? state.display.sky : 'day';
+    if (mode === 'hdri') {
+      if (hdriTexture) {
+        scene.background = hdriTexture;
+        if (scene.fog) scene.fog.color.setHex(0xb8c4bb);
+      } else {
+        scene.background = new THREE.Color(0x8ecae6);
+        loadHDRI();
+      }
+      return;
+    }
     const preset = SKY_PRESETS[mode] || SKY_PRESETS.day;
     scene.background = new THREE.Color(preset.background);
     if (scene.fog) scene.fog.color.setHex(preset.fog);
@@ -1663,7 +1705,8 @@
       ['day', 'Journée bleue'],
       ['sunset', 'Coucher de soleil chaud'],
       ['night', 'Nuit sombre'],
-      ['vivid', 'Néon vif']
+      ['vivid', 'Néon vif'],
+      ['hdri', 'Ciel HDRI — fichier local']
     ];
     let html = '<p class="panel-intro">Peins ta carrosserie, crée ta marque et règle l’affichage 3D. Tout est sauvegardé sur cet appareil.</p><div class="card-list">';
     html += '<article class="game-card" id="paint-section"><h3>🚜 Peinture de la carrosserie</h3>' +

@@ -96,7 +96,7 @@
   const STICKERS = ['none', 'star', 'stripes'];
   const TONE_MAPPINGS = ['none', 'linear', 'reinhard', 'cineon', 'aces'];
   const QUALITY_MODES = ['auto', 'economique', 'haute'];
-  const SKY_MODES = ['day', 'sunset', 'night', 'vivid'];
+  const SKY_MODES = ['day', 'sunset', 'night', 'vivid', 'hdri'];
 
   function createInitialState() {
     return {
