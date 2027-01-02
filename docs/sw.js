@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ferme3d-v11';
+const CACHE_NAME = 'ferme3d-v12';
 const APP_SHELL = [
   './',
   './index.html',

@@ -11,6 +11,7 @@ Prototype de jeu 3D web dans lequel on commence dans un garage, on commande les 
 - Roues du tracteur et des outils attelés qui tournent visuellement selon la vitesse de conduite.
 - Les missions consomment le tracteur assemblé, affichent une animation du véhicule sur la map et comptent pour faire progresser les entreprises.
 - Direction artistique inspirée des tycoons Roblox : avatar blocky animé, atelier avec panneau à outils, PC et écrans néon, câbles, guirlandes, arbres et nuages.
+- Couleurs 3D plus vives et saturées pour les pièces, le garage, l’herbe, les sols, les routes et les cultures, sans surcoût dans le mode 3 Go.
 - Vues à la première et à la troisième personne, y compris une caméra qui suit le tracteur pendant la conduite.
 - Conduite du tracteur dans la map avec le bouton **Conduire** ou la touche F, puis ZQSD/le joystick pour avancer, reculer et tourner.
 - Mode graphique économique automatique sur mobile ou appareil avec peu de mémoire : pixel ratio réduit, ombres et lumières simplifiées, géométries et matériaux allégés, rendu limité.

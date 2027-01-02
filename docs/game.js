@@ -133,11 +133,26 @@
     );
   }
 
+  function vibrantColor(value) {
+    const color = value && value.isColor ? value.clone() : new THREE.Color(value);
+    const hsl = { h: 0, s: 0, l: 0 };
+    color.getHSL(hsl);
+    if (hsl.s < 0.02) return color.getHex();
+    const saturation = Math.min(1, hsl.s * 1.5 + 0.15);
+    const lightness = hsl.l < 0.45 ? Math.min(0.62, hsl.l + 0.06) : hsl.l;
+    color.setHSL(hsl.h, saturation, lightness);
+    return color.getHex();
+  }
+
   function surfaceMaterial(options) {
-    if (!ecoQuality) return new THREE.MeshStandardMaterial(options);
+    const materialOptions = Object.assign({}, options || {});
+    ['color', 'emissive'].forEach(function (key) {
+      if (materialOptions[key] !== undefined) materialOptions[key] = vibrantColor(materialOptions[key]);
+    });
+    if (!ecoQuality) return new THREE.MeshStandardMaterial(materialOptions);
     const settings = {};
     ['color', 'map', 'emissive', 'emissiveIntensity', 'transparent', 'opacity', 'side'].forEach(function (key) {
-      if (Object.prototype.hasOwnProperty.call(options, key)) settings[key] = options[key];
+      if (Object.prototype.hasOwnProperty.call(materialOptions, key)) settings[key] = materialOptions[key];
     });
     return new THREE.MeshLambertMaterial(settings);
   }
@@ -285,7 +300,7 @@
   }
 
   function colorToCss(color) {
-    return '#' + color.toString(16).padStart(6, '0');
+    return '#' + vibrantColor(color).toString(16).padStart(6, '0');
   }
 
   function makeScreenTexture(title, color) {
@@ -790,7 +805,7 @@
     const neonGreen = new THREE.PointLight(0x34d399, 0.45, 10);
     neonGreen.position.set(6, 3, -4);
     scene.add(neonGreen);
-    addBox(scene, 180, 0.2, 180, 0x6a994e, 0, -0.42, 0);
+    addBox(scene, 180, 0.2, 180, 0x52d273, 0, -0.42, 0);
     addSphere(scene, 2.2, 0xfff3b0, 32, 26, -45);
     addCloud(-18, 13, -22, 1.4);
     addCloud(8, 15, -28, 1.8);
@@ -844,25 +859,25 @@
     const doorWidth = 6;
     const segmentWidth = (warehouseSize - doorWidth) / 2;
 
-    addBox(warehouseGroup, warehouseSize, 0.3, warehouseSize, 0x9aa79b, 0, -0.15, 0);
-    const grid = new THREE.GridHelper(warehouseSize, warehouseSize / 2, 0x637367, 0x7f8d82);
+    addBox(warehouseGroup, warehouseSize, 0.3, warehouseSize, 0x70c9a5, 0, -0.15, 0);
+    const grid = new THREE.GridHelper(warehouseSize, warehouseSize / 2, 0x22c55e, 0x38bdf8);
     grid.position.y = 0.015;
     warehouseGroup.add(grid);
-    addBox(warehouseGroup, warehouseSize, 3.2, 0.3, 0xe8e2d0, 0, 1.6, -half);
-    addBox(warehouseGroup, 0.3, 3.2, warehouseSize, 0xe8e2d0, -half, 1.6, 0);
-    addBox(warehouseGroup, 0.3, 3.2, warehouseSize, 0xe8e2d0, half, 1.6, 0);
-    addBox(warehouseGroup, segmentWidth, 3.2, 0.3, 0xe8e2d0, -doorWidth / 2 - segmentWidth / 2, 1.6, half);
-    addBox(warehouseGroup, segmentWidth, 3.2, 0.3, 0xe8e2d0, doorWidth / 2 + segmentWidth / 2, 1.6, half);
-    addBox(warehouseGroup, doorWidth, 0.8, 0.3, 0xe8e2d0, 0, 2.8, half);
+    addBox(warehouseGroup, warehouseSize, 3.2, 0.3, 0xfff3c4, 0, 1.6, -half);
+    addBox(warehouseGroup, 0.3, 3.2, warehouseSize, 0xfff3c4, -half, 1.6, 0);
+    addBox(warehouseGroup, 0.3, 3.2, warehouseSize, 0xfff3c4, half, 1.6, 0);
+    addBox(warehouseGroup, segmentWidth, 3.2, 0.3, 0xfff3c4, -doorWidth / 2 - segmentWidth / 2, 1.6, half);
+    addBox(warehouseGroup, segmentWidth, 3.2, 0.3, 0xfff3c4, doorWidth / 2 + segmentWidth / 2, 1.6, half);
+    addBox(warehouseGroup, doorWidth, 0.8, 0.3, 0xfff3c4, 0, 2.8, half);
 
     garageDoor = new THREE.Group();
     garageDoor.position.set(0, garageDoorOpen ? 2.5 : 0, half);
     for (let index = 0; index < 6; index += 1) {
-      addBox(garageDoor, doorWidth, 0.38, 0.14, index % 2 === 0 ? 0x6c757d : 0x495057, 0, 0.25 + index * 0.4, 0);
+      addBox(garageDoor, doorWidth, 0.38, 0.14, index % 2 === 0 ? 0x4cc9f0 : 0x3a86ff, 0, 0.25 + index * 0.4, 0);
     }
     warehouseGroup.add(garageDoor);
 
-    addBox(warehouseGroup, 10, 0.05, 14, 0x495057, 0, -0.28, half + 7);
+    addBox(warehouseGroup, 10, 0.05, 14, 0x355c7d, 0, -0.28, half + 7);
     for (let index = 0; index < 5; index += 1) {
       addBox(warehouseGroup, 0.18, 0.03, 1.2, 0xffd166, 0, -0.24, half + 2 + index * 2.4);
     }
@@ -957,17 +972,17 @@
   }
 
   function buildOpenMap() {
-    addBox(scene, 6, 0.05, 62, 0x495057, 0, -0.27, 34);
-    addBox(scene, 100, 0.05, 5, 0x495057, 0, -0.27, 45);
+    addBox(scene, 6, 0.05, 62, 0x355c7d, 0, -0.27, 34);
+    addBox(scene, 100, 0.05, 5, 0x355c7d, 0, -0.27, 45);
     [-38, 38].forEach(function (x) {
-      addBox(scene, 5, 0.05, 30, 0x495057, x, -0.27, 35);
+      addBox(scene, 5, 0.05, 30, 0x355c7d, x, -0.27, 35);
     });
     [-38, 38].forEach(function (x) {
-      addBox(scene, 14, 0.04, 20, 0x8d6e63, x, -0.27, 12);
+      addBox(scene, 14, 0.04, 20, 0xb56b45, x, -0.27, 12);
       const rowCount = ecoQuality ? 3 : 9;
       for (let row = 0; row < rowCount; row += 1) {
         const z = 12 + (row - (rowCount - 1) / 2) * (ecoQuality ? 5 : 2);
-        addBox(scene, 13, 0.05, 0.18, 0x52b788, x, -0.22, z);
+        addBox(scene, 13, 0.05, 0.18, 0x80ed99, x, -0.22, z);
       }
     });
     addBox(scene, MAP_LIMIT * 2, 0.45, 0.2, 0x8d6e63, 0, 0.22, MAP_LIMIT);
